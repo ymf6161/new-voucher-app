@@ -152,19 +152,19 @@ export default function Dashboard() {
             {!stats.recentVouchers?.length ? (
               <p className="px-6 py-8 text-center text-sm text-muted-foreground">Nothing yet. Press <kbd className="kbd">N</kbd> to record a voucher.</p>
             ) : (
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full text-sm">
                 <tbody>
                   {stats.recentVouchers.map((v) => (
                     <tr key={v.id} className="border-t first:border-t-0" data-testid={`recent-voucher-${v.id}`}>
                       <td className="num whitespace-nowrap py-2 pl-6 pr-3 text-muted-foreground">{formatDate(v.dateReceived)}</td>
                       <td className="max-w-[12rem] truncate py-2 pr-3">{v.receivedFrom?.name || "—"}</td>
-                      <td className="max-w-[10rem] truncate py-2 pr-3 text-muted-foreground">{v.voucherCompany?.name}</td>
+                      <td className="hidden max-w-[10rem] truncate py-2 pr-3 text-muted-foreground sm:table-cell">{v.voucherCompany?.name}</td>
                       <td className="num whitespace-nowrap py-2 pr-3 text-right font-medium">{formatCurrency((parseFloat(String(v.amount)) || 0) * (v.quantity || 0))}</td>
                       <td className="py-2 pr-6 text-right"><StatusBadge status={v.status} /></td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </CardContent>
         </Card>

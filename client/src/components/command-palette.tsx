@@ -1,4 +1,4 @@
-import { Command } from "cmdk";
+import { Command, defaultFilter } from "cmdk";
 import { useLocation } from "wouter";
 import { LogOut, Moon, Search, Sun } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +21,8 @@ export function KeyHint({ keys, className = "" }: { keys: string; className?: st
     </span>
   );
 }
+
+const FIND_VALUE = "__find_in_vouchers__";
 
 const itemClass =
   "flex cursor-pointer select-none items-center gap-3 rounded-md px-3 py-2 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground";
@@ -45,7 +47,13 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       <DialogContent className="top-[15%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0" aria-describedby={undefined}>
         <DialogTitle className="sr-only">Search and commands</DialogTitle>
         <DialogDescription className="sr-only">Type to find a page, an action or a voucher number.</DialogDescription>
-        <Command label="Search and commands" className="flex flex-col" loop>
+        <Command
+          label="Search and commands"
+          className="flex flex-col"
+          loop
+          // "Find in vouchers" always matches, but only as a fallback below real pages and actions.
+          filter={(value, search, keywords) => (value === FIND_VALUE ? 0.001 : defaultFilter!(value, search, keywords))}
+        >
           <div className="flex items-center gap-2 border-b px-3">
             <Search className="h-4 w-4 text-muted-foreground" />
             <Command.Input
@@ -57,14 +65,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             />
           </div>
           <Command.List className="max-h-[60vh] overflow-y-auto p-2">
-            <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing matches. Press Enter to search vouchers.</Command.Empty>
-            {query.trim() && (
-              <Command.Group heading="Find" className={groupClass}>
-                <Command.Item value={`find voucher ${query}`} onSelect={() => go(`/vouchers?find=${encodeURIComponent(query.trim())}`)} className={itemClass}>
-                  <Search className="h-4 w-4" /> Find “{query.trim()}” in vouchers
-                </Command.Item>
-              </Command.Group>
-            )}
+            <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing matches.</Command.Empty>
             <Command.Group heading="Do" className={groupClass}>
               {QUICK_ACTIONS.map((a) => (
                 <Command.Item key={a.title} value={a.title} onSelect={() => go(a.url)} className={itemClass}>
@@ -83,6 +84,13 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                 </Command.Item>
               ))}
             </Command.Group>
+            {query.trim() && (
+              <Command.Group heading="Find" className={groupClass}>
+                <Command.Item value={FIND_VALUE} onSelect={() => go(`/vouchers?find=${encodeURIComponent(query.trim())}`)} className={itemClass}>
+                  <Search className="h-4 w-4" /> Find “{query.trim()}” in vouchers
+                </Command.Item>
+              </Command.Group>
+            )}
             <Command.Group heading="App" className={groupClass}>
               <Command.Item value="switch theme dark light" onSelect={() => { setTheme(theme === "dark" ? "light" : "dark"); onOpenChange(false); }} className={itemClass}>
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />} Switch to {theme === "dark" ? "light" : "dark"} theme

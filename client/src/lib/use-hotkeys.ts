@@ -29,7 +29,7 @@ export function useHotkeys(bindings: Record<string, (event: KeyboardEvent) => vo
       }
       if (typing || event.altKey || mod) return;
       // An open dialog owns the keyboard.
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return;
 
       const now = Date.now();
       if (pending.current && now - pending.current.at < 1200) {
