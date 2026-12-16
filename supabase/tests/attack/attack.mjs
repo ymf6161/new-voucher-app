@@ -186,6 +186,29 @@ const attacks = [
     return [rows(del) > 0 || rows(upd) > 0, `${rows(del)} deleted, ${rows(upd)} rewritten`];
   }],
 
+  ["mallory", "Invite herself into the victim's account", async () => {
+    const r = await call("mallory", "POST", "/rpc/create_invitation", { p_account_id: aliceAcct, p_email: "mallory@evil.example", p_role: "admin" });
+    return [r.ok, why(r)];
+  }],
+  ["mallory", "Join with a guessed invitation link", async () => {
+    const r = await call("mallory", "POST", "/rpc/accept_invitation", { p_token: "0".repeat(64) });
+    return [r.ok, why(r)];
+  }],
+  ["mallory", "Close (lock) the victim's account", async () => {
+    const name = sql(`select name from accounts where id = '${aliceAcct}'`);
+    const r = await call("mallory", "POST", "/rpc/close_account", { p_account_id: aliceAcct, p_confirm_name: name });
+    return [r.ok, why(r)];
+  }],
+  ["carol", "Invite an accomplice as admin", async () => {
+    const r = await call("carol", "POST", "/rpc/create_invitation", { p_account_id: aliceAcct, p_email: "friend@evil.example", p_role: "admin" });
+    return [r.ok, why(r)];
+  }],
+  ["carol", "Close the account she works in", async () => {
+    const name = sql(`select name from accounts where id = '${aliceAcct}'`);
+    const r = await call("carol", "POST", "/rpc/close_account", { p_account_id: aliceAcct, p_confirm_name: name });
+    return [r.ok, why(r)];
+  }],
+
   // ---- signed out -------------------------------------------------------------
   ["anon", "Read vouchers without signing in", async () => {
     const r = await call("anon", "GET", "/vouchers?select=*");

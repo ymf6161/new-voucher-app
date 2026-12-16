@@ -298,6 +298,72 @@ SELECT tests.ok((SELECT count(*) FROM audit_log WHERE account_id = :'alice_acct'
                 (SELECT role FROM account_users WHERE account_id = :'alice_acct' AND user_id = 'c0000000-0000-0000-0000-00000000000c') <> 'user',
   'a plain user cannot read the audit log');
 
+-- Invitations, terms, closing an account ---------------------------------------
+SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000000a', false);
+SELECT create_invitation(:'alice_acct', ' Dave@Example.com ', 'user') AS tok_dave \gset
+SELECT tests.ok(length(:'tok_dave') = 64, 'an invitation returns a long random token');
+SELECT tests.ok((SELECT count(*) FROM account_invitations WHERE account_id = :'alice_acct' AND email = 'dave@example.com') = 1, 'the owner sees the invitation, email tidied');
+SELECT tests.fails($$SELECT token_hash FROM account_invitations$$, 'permission denied', 'the stored token hash is not readable');
+SELECT tests.fails($$SELECT create_invitation('$$ || :'alice_acct' || $$', 'not-an-email', 'user')$$, 'valid email', 'invitations need a real email address');
+SELECT tests.fails($$SELECT create_invitation('$$ || :'alice_acct' || $$', 'x@example.com', 'owner')$$, 'admin or a user', 'nobody can be invited straight in as owner');
+SELECT tests.fails($$INSERT INTO account_invitations (account_id, email, role, token_hash) VALUES ('$$ || :'alice_acct' || $$', 'x@y.z', 'user', 'h')$$,
+  'permission denied', 'invitations cannot be written directly');
+
+SELECT set_config('request.jwt.claim.sub', 'b0000000-0000-0000-0000-00000000000b', false);
+SELECT tests.fails($$SELECT create_invitation('$$ || :'alice_acct' || $$', 'bob2@example.com', 'user')$$, 'only owners and admins', 'another account cannot invite people in');
+SELECT tests.ok((SELECT count(*) FROM account_invitations WHERE account_id = :'alice_acct') = 0, 'another account cannot see the invitations');
+SELECT tests.fails($$SELECT accept_invitation('$$ || :'tok_dave' || $$')$$, 'is for dave@example.com', 'a stolen link does not work for a different email address');
+SELECT tests.fails($$SELECT accept_invitation('0000000000000000000000000000000000000000000000000000000000000000')$$, 'not valid any more', 'a guessed link does not work');
+
+RESET ROLE;
+INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+  ('d0000000-0000-0000-0000-00000000000d', 'dave@example.com', '{"invitation": "yes", "terms_version": "2026-12"}');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'd0000000-0000-0000-0000-00000000000d', false);
+SELECT tests.ok((SELECT count(*) FROM account_users WHERE user_id = 'd0000000-0000-0000-0000-00000000000d') = 0,
+  'signing up from an invitation does not create an empty organisation');
+SELECT tests.ok((SELECT terms_version = '2026-12' AND terms_accepted_at IS NOT NULL FROM users WHERE id = 'd0000000-0000-0000-0000-00000000000d'),
+  'sign-up records the terms version agreed to');
+SELECT tests.ok((SELECT accept_invitation(:'tok_dave')) = :'alice_acct', 'the invited person joins with the link');
+SELECT tests.ok((SELECT role FROM account_users WHERE user_id = 'd0000000-0000-0000-0000-00000000000d' AND account_id = :'alice_acct') = 'user',
+  'they join with the role they were invited with');
+SELECT tests.ok((SELECT count(*) FROM vouchers WHERE account_id = :'alice_acct') > 0, 'and can now see the account''s vouchers');
+SELECT tests.fails($$SELECT accept_invitation('$$ || :'tok_dave' || $$')$$, 'not valid any more', 'a link works only once');
+SELECT create_account('Dave Separate Org') AS dave_org \gset
+SELECT tests.ok((SELECT role FROM account_users WHERE user_id = 'd0000000-0000-0000-0000-00000000000d' AND account_id = :'dave_org') = 'owner',
+  'a person can start their own organisation');
+SELECT accept_terms('2027-01');
+SELECT tests.ok((SELECT terms_version FROM users WHERE id = 'd0000000-0000-0000-0000-00000000000d') = '2027-01', 'accepting updated terms is recorded');
+
+SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000000a', false);
+SELECT create_invitation(:'alice_acct', 'erin@example.com', 'user') AS tok_erin \gset
+SELECT revoke_invitation((SELECT id FROM account_invitations WHERE email = 'erin@example.com'));
+SELECT create_invitation(:'alice_acct', 'frank@example.com', 'admin') AS tok_frank \gset
+RESET ROLE;
+UPDATE account_invitations SET expires_at = now() - interval '1 minute' WHERE email = 'frank@example.com';
+INSERT INTO auth.users (id, email) VALUES
+  ('e0000000-0000-0000-0000-00000000000e', 'erin@example.com'), ('f0000000-0000-0000-0000-00000000000f', 'frank@example.com');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'e0000000-0000-0000-0000-00000000000e', false);
+SELECT tests.fails($$SELECT accept_invitation('$$ || :'tok_erin' || $$')$$, 'not valid any more', 'a revoked link does not work');
+SELECT set_config('request.jwt.claim.sub', 'f0000000-0000-0000-0000-00000000000f', false);
+SELECT tests.fails($$SELECT accept_invitation('$$ || :'tok_frank' || $$')$$, 'not valid any more', 'an expired link does not work');
+
+-- Closing an account keeps the data but shuts everyone out.
+SELECT set_config('request.jwt.claim.sub', 'c0000000-0000-0000-0000-00000000000c', false);
+SELECT tests.fails($$SELECT close_account('$$ || :'alice_acct' || $$', 'x')$$, 'only an owner', 'only an owner can close an account');
+SELECT set_config('request.jwt.claim.sub', 'd0000000-0000-0000-0000-00000000000d', false);
+INSERT INTO voucher_companies (id, account_id, name) VALUES ('dave-co', :'dave_org', 'Dave Co');
+SELECT tests.fails($$SELECT close_account('$$ || :'dave_org' || $$', 'Wrong name')$$, 'type the account name', 'closing needs the name typed exactly');
+SELECT close_account(:'dave_org', 'Dave Separate Org');
+SELECT tests.ok((SELECT count(*) FROM voucher_companies WHERE account_id = :'dave_org') = 0, 'a closed account''s data is out of reach');
+SELECT tests.fails($$INSERT INTO voucher_companies (account_id, name) VALUES ('$$ || :'dave_org' || $$', 'x')$$, 'row-level security', 'nothing can be added to a closed account');
+SELECT tests.ok((SELECT count(*) FROM vouchers WHERE account_id = :'alice_acct') > 0, 'other accounts are unaffected');
+RESET ROLE;
+SELECT tests.ok((SELECT count(*) FROM voucher_companies WHERE id = 'dave-co') = 1 AND (SELECT closed_at IS NOT NULL FROM accounts WHERE id = :'dave_org'),
+  'the closed account''s data is kept, not deleted');
+SET ROLE authenticated;
+
 -- Signed-out visitors see nothing ------------------------------------------
 RESET ROLE;
 SET ROLE anon;

@@ -95,9 +95,14 @@ blocked   | Insider   | Permanently delete a voucher company (app only archives)
 blocked   | Insider   | Permanently delete a donor's name record — HTTP 403: permission denied for table names
 blocked   | Insider   | Change and delete records with no trace of who did it — 1 audit entries record the change
 blocked   | Insider   | Erase the audit trail — 0 deleted, 0 rewritten
+blocked   | Stranger  | Invite herself into the victim's account — HTTP 403: Only owners and admins can invite people
+blocked   | Stranger  | Join with a guessed invitation link — HTTP 403: This invitation link is not valid any more. Ask for a new one.
+blocked   | Stranger  | Close (lock) the victim's account — HTTP 403: Only an owner can close the account
+blocked   | Insider   | Invite an accomplice as admin — HTTP 403: Only owners and admins can invite people
+blocked   | Insider   | Close the account she works in — HTTP 403: Only an owner can close the account
 blocked   | Signed-out | Read vouchers without signing in — HTTP 401: permission denied for table vouchers
 blocked   | Signed-out | Call a database function without signing in — HTTP 401: permission denied for function delete_batch
 blocked   | Signed-out | List accounts without signing in — HTTP 401: permission denied for table accounts
 
 Alice's books afterwards: 4 vouchers, 164.00 total, bank 12345678
-35 of 35 attacks blocked, 0 succeeded.
+40 of 40 attacks blocked, 0 succeeded.

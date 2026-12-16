@@ -16,8 +16,10 @@ GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
 
 CREATE TABLE IF NOT EXISTS auth.users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  email text
+  email text,
+  raw_user_meta_data jsonb DEFAULT '{}'::jsonb
 );
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS raw_user_meta_data jsonb DEFAULT '{}'::jsonb;
 
 -- Same definition as Supabase: the caller's id from the JWT claims PostgREST
 -- puts in the session (older and newer PostgREST setting names).
