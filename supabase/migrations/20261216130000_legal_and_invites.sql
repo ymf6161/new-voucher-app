@@ -1,7 +1,8 @@
 /*
   # Terms acceptance, account closure, team invitations
 
-  1. Terms: users.terms_version / terms_accepted_at record which version of
+  1. Sign-up names the organisation from the sign-up form, and
+     terms: users.terms_version / terms_accepted_at record which version of
      the terms and privacy notice each person agreed to, and when.
      accept_terms(version) records it for the signed-in user; sign-up records
      it from the sign-up form (raw_user_meta_data.terms_version).
@@ -47,7 +48,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE
   new_account_id uuid;
-  account_name text := coalesce(nullif(split_part(NEW.email, '@', 1), ''), 'My Organisation');
+  account_name text := left(coalesce(nullif(trim(NEW.raw_user_meta_data->>'organisation'), ''),
+                                    nullif(split_part(NEW.email, '@', 1), ''), 'My Organisation'), 200);
   terms text := left(nullif(NEW.raw_user_meta_data->>'terms_version', ''), 20);
 BEGIN
   INSERT INTO public.users (id, email, role, created_at, updated_at, terms_version, terms_accepted_at)

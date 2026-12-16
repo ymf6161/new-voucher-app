@@ -15,6 +15,8 @@ export interface Account {
 export interface UserWithAccounts extends User {
   currentAccountId?: string | null;
   accounts?: Account[];
+  termsVersion?: string | null;
+  pendingInvitation?: string | null;
 }
 
 async function fetchSession(): Promise<UserWithAccounts | null> {
@@ -46,7 +48,9 @@ async function fetchSession(): Promise<UserWithAccounts | null> {
     createdAt: au.accounts.created_at,
   }));
 
-  const currentAccountId = profile.current_account_id || accounts[0]?.id || null;
+  // The saved account may since have been closed or left: fall back to one
+  // the user can still reach.
+  const currentAccountId = accounts.find((a) => a.id === profile.current_account_id)?.id || accounts[0]?.id || null;
 
   // Sync the account ID into the data layer
   setAccountId(currentAccountId);
@@ -61,6 +65,9 @@ async function fetchSession(): Promise<UserWithAccounts | null> {
     created_at: profile.created_at,
     currentAccountId,
     accounts,
+    termsVersion: profile.terms_version || null,
+    /** Invitation token kept from signing up through an invitation link. */
+    pendingInvitation: typeof authUser.user_metadata?.invitation === "string" ? authUser.user_metadata.invitation : null,
   };
 }
 

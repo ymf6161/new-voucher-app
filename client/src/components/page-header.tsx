@@ -8,7 +8,7 @@ export function PageHeader({ title, description, children }: PageHeaderProps) {
   return (
     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight" data-testid="text-page-title">{title}</h1>
+        <h1 className="text-xl font-semibold tracking-tight" data-testid="text-page-title">{title}</h1>
         {description && (
           <p className="text-sm text-muted-foreground" data-testid="text-page-description">
             {description}

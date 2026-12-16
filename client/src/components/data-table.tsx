@@ -56,6 +56,8 @@ interface DataTableProps<T extends { id: string }> {
   isLoading?: boolean;
   actions?: (item: T) => React.ReactNode;
   stickyActions?: boolean;
+  /** A search typed elsewhere (e.g. the command palette); applied whenever it changes. */
+  externalSearch?: { text: string; at: number };
 }
 
 function rawValue<T>(item: T, column: Column<T>): CellValue {
@@ -130,12 +132,17 @@ export function DataTable<T extends { id: string }>({
   isLoading = false,
   actions,
   stickyActions = false,
+  externalSearch,
 }: DataTableProps<T>) {
   const [initial] = useState(() => readUrlState(urlStateKey));
   const [searchQuery, setSearchQuery] = useState<string>(initial.q);
   const [sortKey, setSortKey] = useState<string | null>(initial.sort);
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">(initial.dir);
   const [filterState, setFilterState] = useState<FilterState>(initial.filters);
+
+  useEffect(() => {
+    if (externalSearch) setSearchQuery(externalSearch.text);
+  }, [externalSearch]);
 
   useEffect(() => {
     if (!urlStateKey) return;
@@ -422,7 +429,7 @@ export function DataTable<T extends { id: string }>({
                     </TableCell>
                   ))}
                   {actions && (
-                    <TableCell className={cn("text-right", stickyActions && "sticky right-0 z-10 bg-card")}>
+                    <TableCell className={cn("py-1 text-right [&_button]:h-7 [&_button]:w-7 [&_button]:min-h-0 [&_svg]:h-3.5 [&_svg]:w-3.5", stickyActions && "sticky right-0 z-10 bg-card shadow-[-8px_0_8px_-8px_hsl(var(--foreground)/0.12)]")}>
                       {actions(item)}
                     </TableCell>
                   )}
