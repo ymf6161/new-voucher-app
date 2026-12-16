@@ -51,7 +51,9 @@ const voucherFormSchema = z.object({
   status: z.enum(["unposted", "posted", "deposited", "cancelled", "completed"]).optional(),
 });
 
-type VoucherFormValues = z.infer<typeof voucherFormSchema>;
+type VoucherFormValues = z.output<typeof voucherFormSchema>;
+/** What the fields hold while typing: amount and quantity may still be text. */
+type VoucherFormInput = z.input<typeof voucherFormSchema>;
 
 interface VoucherFormProps {
   voucher?: VoucherWithRelations;
@@ -90,7 +92,7 @@ export function VoucherForm({
   const [isNewReference, setIsNewReference] = useState(false);
   const inputRefs = useRef<Map<string, HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement>>(new Map());
 
-  const form = useForm<VoucherFormValues>({
+  const form = useForm<VoucherFormInput, unknown, VoucherFormValues>({
     resolver: zodResolver(voucherFormSchema),
     defaultValues: {
       dateReceived: voucher ? new Date(voucher.dateReceived) : new Date(),
@@ -390,7 +392,7 @@ export function VoucherForm({
     mutation.mutate(data);
   };
 
-  const total = parseFloat(form.watch("amount") || "0") * (form.watch("quantity") || 1);
+  const total = (parseFloat(String(form.watch("amount") ?? "")) || 0) * (Number(form.watch("quantity")) || 1);
 
   return (
     <Form {...form}>
@@ -635,6 +637,7 @@ export function VoucherForm({
                     step="0.01"
                     placeholder="0.00"
                     {...field}
+                    value={(field.value ?? "") as string | number}
                     data-testid="input-amount"
                     ref={(el) => setInputRef("amount", el)}
                     onKeyDown={(event) => {
@@ -663,6 +666,7 @@ export function VoucherForm({
                     type="number"
                     min="1"
                     {...field}
+                    value={(field.value ?? "") as string | number}
                     data-testid="input-quantity"
                     ref={(el) => setInputRef("quantity", el)}
                     onFocus={(event) => event.currentTarget.select()}

@@ -273,6 +273,31 @@ SELECT tests.ok(tests.rows($$UPDATE banks SET account_number = '123' WHERE id = 
 SELECT tests.fails($$UPDATE vouchers SET account_id = '$$ || :'carol_acct' || $$' WHERE id = 'c-v1'$$,
   'another account', 'a voucher cannot be moved to another account');
 
+-- Audit trail ---------------------------------------------------------------
+SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000000a', false);
+SELECT tests.ok((SELECT count(*) FROM audit_log WHERE account_id = :'alice_acct' AND table_name = 'vouchers' AND action = 'insert') >= 4,
+  'every voucher insert is in the audit log');
+SELECT tests.ok((SELECT count(*) FROM audit_log WHERE record_id = 'a-v1' AND action = 'update'
+                 AND actor_id = 'a0000000-0000-0000-0000-00000000000a' AND new_values ? 'status') >= 1,
+  'status changes record who made them');
+SELECT tests.ok((SELECT bool_and(NOT (new_values ? 'amount') OR action <> 'update') FROM audit_log WHERE record_id = 'a-v1' AND new_values ? 'notes' AND NOT new_values ? 'status'),
+  'an update logs only the fields that changed');
+SELECT tests.fails($$INSERT INTO audit_log (account_id, table_name, record_id, action) VALUES ('$$ || :'alice_acct' || $$', 'x', 'x', 'insert')$$,
+  'permission denied', 'nobody can write fake audit entries');
+SELECT tests.fails($$DELETE FROM audit_log$$, 'permission denied', 'not even an owner can delete the audit log');
+SELECT tests.fails($$UPDATE audit_log SET actor_id = NULL$$, 'permission denied', 'not even an owner can rewrite the audit log');
+SELECT set_config('request.jwt.claim.sub', 'b0000000-0000-0000-0000-00000000000b', false);
+SELECT tests.ok((SELECT count(*) FROM audit_log WHERE account_id = :'alice_acct') = 0, 'another account cannot read the audit log');
+SELECT tests.fails($$DELETE FROM names WHERE account_id = '$$ || :'bob_acct' || $$'$$, 'permission denied', 'names are archived, never deleted');
+SELECT tests.fails($$INSERT INTO vouchers (account_id, voucher_company_id, amount, quantity) VALUES ('$$ || :'bob_acct' || $$', 'b-co', 0, 1)$$,
+  'vouchers_amount_positive', 'a voucher amount must be above zero');
+SELECT tests.fails($$UPDATE company_settings SET logo_url = 'https://evil.example/pixel.png' WHERE account_id = '$$ || :'bob_acct' || $$'$$,
+  'logo_is_image', 'the logo cannot point at another server');
+SELECT set_config('request.jwt.claim.sub', 'c0000000-0000-0000-0000-00000000000c', false);
+SELECT tests.ok((SELECT count(*) FROM audit_log WHERE account_id = :'alice_acct') = 0 OR
+                (SELECT role FROM account_users WHERE account_id = :'alice_acct' AND user_id = 'c0000000-0000-0000-0000-00000000000c') <> 'user',
+  'a plain user cannot read the audit log');
+
 -- Signed-out visitors see nothing ------------------------------------------
 RESET ROLE;
 SET ROLE anon;

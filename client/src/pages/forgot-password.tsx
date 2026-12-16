@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth-rules";
 import { useState } from "react";
 import { Link } from "wouter";
 import { MailCheck } from "lucide-react";
@@ -73,8 +74,8 @@ export function ResetPassword() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast({ title: "Password too short", description: "Use at least 6 characters.", variant: "destructive" });
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      toast({ title: "Password too short", description: "Use at least 10 characters.", variant: "destructive" });
       return;
     }
     setLoading(true);

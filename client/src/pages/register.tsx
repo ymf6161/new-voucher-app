@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth-rules";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,8 +24,8 @@ export default function Register() {
       toast({ title: "Passwords don't match", variant: "destructive" });
       return;
     }
-    if (password.length < 6) {
-      toast({ title: "Password too short", description: "Use at least 6 characters.", variant: "destructive" });
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      toast({ title: "Password too short", description: "Use at least 10 characters.", variant: "destructive" });
       return;
     }
 

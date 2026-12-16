@@ -24,7 +24,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ci-placeholder
 
   database:
-    name: Database security tests
+    name: Database security tests and attack demo
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -42,3 +42,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: supabase/tests/run.sh
+      - name: Attack demo (a stranger, an insider and a signed-out visitor try to break in)
+        run: supabase/tests/attack/run.sh

@@ -58,9 +58,9 @@
   --chart-4: 280 65% 60%;
   --chart-5: 340 75% 55%;
 
-  --font-sans: 'Inter', sans-serif;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --radius: .5rem;
   --shadow-2xs: 0px 1px 2px 0px rgba(0, 0, 0, 0.03);
   --shadow-xs: 0px 1px 3px 0px rgba(0, 0, 0, 0.04);
