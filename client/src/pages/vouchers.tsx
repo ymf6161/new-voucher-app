@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUrlActions } from "@/lib/app-actions";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Receipt, Grid3x3 as Grid3X3, LayoutList, Download, FileUp, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,18 @@ export default function Vouchers() {
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
   const [showBulkEditDialog, setShowBulkEditDialog] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [externalSearch, setExternalSearch] = useState<{ text: string; at: number }>();
   const { toast } = useToast();
+
+  // Shortcuts and the command palette open this page's forms (see lib/navigation.ts).
+  useUrlActions({
+    do: (action) => {
+      if (action === "new") { setIsBatchDialogOpen(false); setIsAddDialogOpen(true); }
+      if (action === "batch") { setIsAddDialogOpen(false); setIsBatchDialogOpen(true); }
+      if (action === "import") setIsImportDialogOpen(true);
+    },
+    find: (text) => setExternalSearch({ text, at: Date.now() }),
+  });
 
   const { data: vouchers = [], isLoading } = useQuery<VoucherWithRelations[]>({
     queryKey: ["/api/vouchers"],
@@ -221,11 +233,11 @@ export default function Vouchers() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Receive Vouchers"
-          description="Track and manage all received vouchers"
+          title="Receive"
+          description="Every voucher received. Press N to add one, E to type in a whole stack."
         >
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setIsImportDialogOpen(true)} data-testid="button-import-vouchers">
+            <Button variant="outline" size="sm" onClick={() => setIsImportDialogOpen(true)} data-testid="button-import-vouchers">
               <FileUp className="h-4 w-4 mr-2" />
               Import CSV
             </Button>
@@ -341,34 +353,36 @@ export default function Vouchers() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Receive Vouchers"
-        description="Track and manage all received vouchers"
+        title="Receive"
+        description="Every voucher received. Press N to add one, E to type in a whole stack."
       >
         <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" onClick={() => setIsImportDialogOpen(true)} data-testid="button-import-vouchers">
+          <Button variant="outline" size="sm" onClick={() => setIsImportDialogOpen(true)} data-testid="button-import-vouchers">
             <FileUp className="h-4 w-4 mr-2" />
-            Import CSV
+            Import
           </Button>
           <Button
             variant="outline"
+            size="sm"
             onClick={() => {
               setIsAddDialogOpen(true);
               setIsBatchDialogOpen(false);
             }}
             data-testid="button-add-single"
           >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Single
+            <Plus className="h-4 w-4 mr-1.5" />
+            One voucher <kbd className="kbd ml-1.5">N</kbd>
           </Button>
           <Button
+            size="sm"
             onClick={() => {
               setIsBatchDialogOpen(true);
               setIsAddDialogOpen(false);
             }}
             data-testid="button-add-batch"
           >
-            <Grid3X3 className="h-4 w-4 mr-2" />
-            Batch Entry
+            <Grid3X3 className="h-4 w-4 mr-1.5" />
+            Batch entry <kbd className="kbd ml-1.5 border-white/30 bg-white/15 text-primary-foreground">E</kbd>
           </Button>
         </div>
       </PageHeader>
@@ -429,6 +443,7 @@ export default function Vouchers() {
             searchFields={["notes", "accountNumber"]}
             filters={filters}
             urlStateKey="v"
+            externalSearch={externalSearch}
             stickyActions
             summary={(rows) => (
               <span data-testid="text-filtered-totals">

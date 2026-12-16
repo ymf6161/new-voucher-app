@@ -4,6 +4,7 @@ import writeXlsxFile from "write-excel-file/browser";
 import type { CellObject, Row } from "write-excel-file/browser";
 import { toDataUrl } from "./pdf-generator";
 import { formatCurrency } from "./format";
+import { csvCell } from "./csv-export";
 import type { ReportTable } from "./report-data";
 import type { CompanySettings } from "@shared/schema";
 
@@ -30,7 +31,7 @@ function triggerDownload(blob: Blob, name: string) {
 }
 
 export function exportReportCSV(table: ReportTable) {
-  const quote = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+  const quote = csvCell;
   // Money stays numeric (2dp) so the CSV opens as numbers in a spreadsheet.
   const cell = (value: string | number, i: number) =>
     typeof value === "number" && table.columns[i]?.format === "money" ? value.toFixed(2) : value;

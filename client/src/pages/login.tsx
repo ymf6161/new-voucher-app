@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { AuthLayout } from "@/components/auth-layout";
 import { useToast } from "@/hooks/use-toast";
 
-export function nextPathFromUrl(): string {
+function nextPathFromUrl(): string {
   const next = new URLSearchParams(window.location.search).get("next");
   return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
 }

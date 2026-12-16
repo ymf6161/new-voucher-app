@@ -91,7 +91,7 @@ export async function toDataUrl(url: string): Promise<string | null> {
   }
 }
 
-export async function generateRemittancePDF(data: RemittanceData): Promise<jsPDF> {
+async function generateRemittancePDF(data: RemittanceData): Promise<jsPDF> {
   const { batch, vouchers, settings } = data;
   const doc = new jsPDF();
 

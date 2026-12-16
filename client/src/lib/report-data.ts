@@ -203,7 +203,7 @@ function isoWeekStart(date: string): string {
 }
 
 /** Returns [sortKey, label] for a fact under a dimension. Time dimensions use the chosen date basis. */
-export function dimensionValue(fact: VoucherFact, dimension: Dimension, basis: DateBasis, today: string): [string, string] {
+function dimensionValue(fact: VoucherFact, dimension: Dimension, basis: DateBasis, today: string): [string, string] {
   const date = fact[basis] || "";
   switch (dimension) {
     case "day":

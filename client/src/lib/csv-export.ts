@@ -1,3 +1,18 @@
+/**
+ * Quotes one CSV cell. Text that a spreadsheet would run as a formula
+ * (starting with = + - @ or a tab/return) gets a leading apostrophe, so a name
+ * like =HYPERLINK(...) typed into the app stays plain text in Excel.
+ * Plain numbers, including negative ones, are left as numbers.
+ */
+export function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return '""';
+  let text = value instanceof Date ? value.toISOString() : String(value);
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) {
+    text = `'${text}`;
+  }
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
 export function downloadCSV(data: Record<string, unknown>[], filename: string): void {
   if (data.length === 0) {
     console.warn("No data to export");
@@ -7,22 +22,10 @@ export function downloadCSV(data: Record<string, unknown>[], filename: string): 
   const headers = Object.keys(data[0]);
   const csvRows: string[] = [];
 
-  csvRows.push(headers.map(h => `"${h}"`).join(","));
+  csvRows.push(headers.map(csvCell).join(","));
 
   for (const row of data) {
-    const values = headers.map(header => {
-      const value = row[header];
-      if (value === null || value === undefined) {
-        return '""';
-      }
-      if (typeof value === "string") {
-        return `"${value.replace(/"/g, '""')}"`;
-      }
-      if (value instanceof Date) {
-        return `"${value.toISOString()}"`;
-      }
-      return `"${String(value)}"`;
-    });
+    const values = headers.map((header) => csvCell(row[header]));
     csvRows.push(values.join(","));
   }
 

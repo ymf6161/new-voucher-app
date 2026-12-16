@@ -1,0 +1,38 @@
+blocked   | Stranger  | Read every voucher in the database — 0 of Alice's vouchers returned
+blocked   | Stranger  | Read a victim voucher by guessing its id — 0 rows
+blocked   | Stranger  | Read the victim's donors' names and emails — 0 donor rows
+blocked   | Stranger  | Read the victim's bank account number — 0 rows
+blocked   | Stranger  | List every user's email address — 1 rows (only her own is allowed)
+blocked   | Stranger  | List the victim's team (emails) via account_members — HTTP 403: Not found or not allowed
+blocked   | Stranger  | Insert a fake voucher into the victim's account — HTTP 409: voucher_company_id does not belong to this account
+blocked   | Stranger  | Change the amount of a victim voucher — 0 rows changed
+blocked   | Stranger  | Delete a victim voucher — 0 rows deleted
+blocked   | Stranger  | Move a victim voucher into her own account — 0 rows moved
+blocked   | Stranger  | Pull victim vouchers into her own batch — HTTP 400: Some vouchers are no longer available for this batch. Refresh and try again.
+blocked   | Stranger  | Bank the victim's posted vouchers in her own deposit — HTTP 409: voucher_company_id does not belong to this account
+blocked   | Stranger  | Delete the victim's batch (un-posting their vouchers) — HTTP 403: Not found or not allowed
+blocked   | Stranger  | Delete the victim's deposit — HTTP 403: Not found or not allowed
+blocked   | Stranger  | Join the victim's account as owner — HTTP 403: permission denied for table account_users
+blocked   | Stranger  | Switch her session into the victim's account — HTTP 403: new row violates row-level security policy for table "users"
+blocked   | Stranger  | Make herself a global admin (mass assignment) — HTTP 403: permission denied for table users
+blocked   | Stranger  | Rename the victim's account — 0 rows changed
+blocked   | Stranger  | Call an internal function directly (split a victim voucher) — HTTP 403: permission denied for function vf_split_voucher
+blocked   | Stranger  | Probe whether a victim record id exists (error oracle) — same answer for real and made-up ids
+blocked   | Insider   | Change the bank account number money is paid to — 0 rows changed
+blocked   | Insider   | Promote herself to owner — HTTP 403: Only an owner can change roles
+blocked   | Insider   | Remove the owner from the account — 0 rows deleted
+blocked   | Insider   | Change the amount of a banked voucher — HTTP 403: This voucher is posted or banked: only Received from, Reference and Notes can be changed
+blocked   | Insider   | Delete a posted voucher — HTTP 403: This voucher is posted or banked: only Received from, Reference and Notes can be changed
+SUCCEEDED | Insider   | Record a voucher with a negative amount (corrupts totals) — HTTP 201
+SUCCEEDED | Insider   | Record a voucher with quantity 0 — HTTP 201
+SUCCEEDED | Insider   | Store 5 MB of junk in a voucher's notes (storage abuse) — HTTP 201
+SUCCEEDED | Insider   | Permanently delete a voucher company (app only archives) — HTTP 200
+SUCCEEDED | Insider   | Permanently delete a donor's name record — HTTP 200
+SUCCEEDED | Insider   | Change and delete records with no trace of who did it — there is no audit log at all
+SUCCEEDED | Insider   | Erase the audit trail — there is no audit log to protect
+blocked   | Signed-out | Read vouchers without signing in — HTTP 401: permission denied for table vouchers
+blocked   | Signed-out | Call a database function without signing in — HTTP 401: permission denied for function delete_batch
+blocked   | Signed-out | List accounts without signing in — HTTP 401: permission denied for table accounts
+
+Alice's books afterwards: 4 vouchers, 164.00 total, bank 12345678
+28 of 35 attacks blocked, 7 succeeded.

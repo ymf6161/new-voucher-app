@@ -351,6 +351,43 @@ async function fetchGroupedVouchers(groupKey: "company" | "recipient", status: s
   }
 }
 
+// Team invitations still open or recently used (the token hash is not readable).
+async function fetchInvitations(): Promise<any[]> {
+  const aid = accountId();
+  const { data, error } = await supabase
+    .from("account_invitations")
+    .select("id, email, role, created_at, expires_at, accepted_at, revoked_at")
+    .eq("account_id", aid)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  return (data || []).map((r: any) => mapRow(r));
+}
+
+// The latest changes to the account's records, newest first (owners and admins).
+async function fetchActivity(): Promise<any[]> {
+  const aid = accountId();
+  const [{ data, error }, members] = await Promise.all([
+    supabase.from("audit_log").select("*").eq("account_id", aid).order("changed_at", { ascending: false }).order("id", { ascending: false }).limit(500),
+    fetchUsers().catch(() => [] as any[]),
+  ]);
+  if (error) throw new Error(error.message);
+  const who = Object.fromEntries(members.map((m: any) => [m.id, m.firstName || m.lastName ? `${m.firstName || ""} ${m.lastName || ""}`.trim() : m.email]));
+  return (data || []).map((r: any) => ({ ...mapRow<any>(r), id: String(r.id), actorName: r.actor_id ? who[r.actor_id] || "A former member" : "System" }));
+}
+
+// Everything the account holds, for "Download all data" (UK GDPR access and portability).
+async function fetchExport(): Promise<Record<string, unknown>> {
+  const tables = ["company_settings", "voucher_companies", "names", "references", "banks", "vouchers", "batches", "deposits"];
+  const rows = await Promise.all(tables.map((t) => fetchAccountRows(t)));
+  return {
+    exportedAt: new Date().toISOString(),
+    accountId: accountId(),
+    members: await fetchUsers(),
+    ...Object.fromEntries(tables.map((t, i) => [t, rows[i]])),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // GET dispatcher
 // ---------------------------------------------------------------------------
@@ -370,6 +407,9 @@ async function handleGet(path: string): Promise<Response> {
   if (cleanPath === "/api/batches") return jsonResponse(await fetchBatches());
   if (cleanPath === "/api/deposits") return jsonResponse(await fetchDeposits());
   if (cleanPath === "/api/users") return jsonResponse(await fetchUsers());
+  if (cleanPath === "/api/invitations") return jsonResponse(await fetchInvitations());
+  if (cleanPath === "/api/activity") return jsonResponse(await fetchActivity());
+  if (cleanPath === "/api/export") return jsonResponse(await fetchExport());
 
   const collections: Record<string, () => Promise<any[]>> = {
     "voucher-companies": fetchVoucherCompanies,
@@ -429,6 +469,18 @@ function saveBatch(batchId: string, batchData: Record<string, any>, voucherIds: 
 
 async function handlePost(path: string, body: any): Promise<Response> {
   const cleanPath = path.replace(/\/$/, "") || "/";
+  const input = typeof body === "object" && body !== null ? body : {};
+  // These work before the person belongs to any account.
+  if (cleanPath === "/api/invitations/accept") {
+    return jsonResponse({ accountId: await rpc<string>("accept_invitation", { p_token: input.token }) });
+  }
+  if (cleanPath === "/api/terms") {
+    await rpc("accept_terms", { p_version: input.version });
+    return jsonResponse({ ok: true });
+  }
+  if (cleanPath === "/api/accounts") {
+    return jsonResponse({ accountId: await rpc<string>("create_account", { p_name: input.name }) }, 201);
+  }
   const aid = accountId();
   const data = typeof body === "object" && body !== null ? body : {};
 
@@ -448,6 +500,16 @@ async function handlePost(path: string, body: any): Promise<Response> {
     const { data: inserted, error } = await supabase.from("vouchers").insert(inserts).select("id");
     if (error) throw new Error(error.message);
     return jsonResponse({ imported: inserted?.length || 0 }, 201);
+  }
+
+  // --- Team, terms and account ---
+  if (cleanPath === "/api/invitations") {
+    const token = await rpc<string>("create_invitation", { p_account_id: aid, p_email: data.email, p_role: data.role });
+    return jsonResponse({ token }, 201);
+  }
+  if (cleanPath === "/api/account/close") {
+    await rpc("close_account", { p_account_id: aid, p_confirm_name: data.name });
+    return jsonResponse({ ok: true });
   }
 
   // --- Batches ---
@@ -473,15 +535,6 @@ async function handlePost(path: string, body: any): Promise<Response> {
       p_quantities: quantities,
     });
     return jsonResponse({ id }, 201);
-  }
-
-  // --- Add vouchers to batch ---
-  const batchVouchersMatch = cleanPath.match(/^\/api\/batches\/([^/]+)\/vouchers$/);
-  if (batchVouchersMatch) {
-    const batchId = batchVouchersMatch[1];
-    const current = await batchVoucherIds(batchId);
-    await saveBatch(batchId, {}, [...current, ...(data.voucherIds || [])]);
-    return jsonResponse({ ok: true });
   }
 
   // --- Add vouchers to deposit ---
@@ -620,13 +673,23 @@ async function handleDelete(path: string): Promise<Response> {
   const aid = accountId();
   const parts = cleanPath.split("/");
 
-  // --- Remove voucher from batch ---
-  if (parts.includes("batches") && parts.includes("vouchers") && parts.length >= 5) {
-    const batchId = parts[3];
-    const voucherId = parts.at(-1)!;
-    const current = await batchVoucherIds(batchId);
-    await saveBatch(batchId, {}, current.filter((id) => id !== voucherId));
-    return jsonResponse({ ok: true, parentId: batchId });
+  // --- Revoke an invitation ---
+  if (parts[2] === "invitations" && parts.length === 4) {
+    await rpc("revoke_invitation", { p_invitation_id: parts[3] });
+    return jsonResponse({ ok: true });
+  }
+
+  // --- Remove someone from the team (owners only; the database keeps an owner) ---
+  if (parts[2] === "users" && parts.length === 4) {
+    const { data: removed, error } = await supabase
+      .from("account_users")
+      .delete()
+      .eq("account_id", aid)
+      .eq("user_id", parts[3])
+      .select("user_id");
+    if (error) throw new Error(error.message);
+    if (!removed?.length) throw new Error("Only an owner can remove people from the team.");
+    return jsonResponse({ ok: true });
   }
 
   // --- Remove voucher from deposit ---
@@ -677,7 +740,7 @@ async function handleDelete(path: string): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------
-// Public API: apiRequest + getQueryFn (drop-in replacements for demo-store)
+// Entry point: the app calls "REST-style" paths (/api/...) that map onto Supabase here
 // ---------------------------------------------------------------------------
 
 export async function supabaseApiRequest(method: string, input: string, body?: unknown): Promise<Response> {

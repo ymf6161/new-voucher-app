@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUrlActions } from "@/lib/app-actions";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Plus, CreditCard as Edit2, Trash2, Landmark, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export default function Deposits() {
   const [deleteDeposit, setDeleteDeposit] = useState<DepositWithRelations | null>(null);
   const [viewDeposit, setViewDeposit] = useState<DepositWithRelations | null>(null);
   const { toast } = useToast();
+  useUrlActions({ do: (action) => { if (action === "new") setIsCreateDialogOpen(true); } });
 
   const { data: deposits = [], isLoading } = useQuery<DepositWithRelations[]>({
     queryKey: ["/api/deposits"],
@@ -125,8 +127,8 @@ export default function Deposits() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Deposit Vouchers"
-          description="Record voucher deposits to bank accounts"
+          title="Bank"
+          description="Record money paid into the bank against posted vouchers. Press D to start."
         >
           <Button onClick={() => setIsCreateDialogOpen(true)} data-testid="button-record-deposit">
             <Plus className="h-4 w-4 mr-2" />
@@ -156,8 +158,8 @@ export default function Deposits() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Deposit Vouchers"
-        description="Record voucher deposits to bank accounts"
+        title="Bank"
+        description="Record money paid into the bank against posted vouchers. Press D to start."
       >
         <div className="flex items-center gap-2 flex-wrap">
           <Button onClick={() => setIsCreateDialogOpen(true)} data-testid="button-record-deposit">

@@ -4,7 +4,7 @@ import type { Voucher } from "@shared/schema";
 // supabase/migrations/20261102160000_edit_details_of_posted_vouchers.sql).
 
 /** Fields that can be changed on any voucher, even one that is posted or banked. */
-export const ALWAYS_EDITABLE_FIELDS = ["receivedFromId", "referenceId", "notes"] as const;
+const ALWAYS_EDITABLE_FIELDS = ["receivedFromId", "referenceId", "notes"] as const;
 
 /** Unposted, cancelled or completed vouchers outside any batch or deposit can be fully edited or deleted. */
 export function isVoucherFullyEditable(voucher: Pick<Voucher, "status" | "batchId" | "depositId">): boolean {

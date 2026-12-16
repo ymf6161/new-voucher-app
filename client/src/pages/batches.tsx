@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUrlActions } from "@/lib/app-actions";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Plus, Eye, Pencil, Trash2, Send, FileDown, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,7 @@ export default function Batches() {
     setEditingBatch(batch);
     setEditorOpen(true);
   };
+  useUrlActions({ do: (action) => { if (action === "new") openEditor(null); } });
 
   const downloadRemittance = async (batch: BatchWithRelations) => {
     const res = await apiRequest("GET", `/api/vouchers?batchId=${batch.id}`);
@@ -203,8 +205,8 @@ export default function Batches() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Post Vouchers"
-        description="Batch vouchers and send them to a voucher company or a person"
+        title="Post"
+        description="Batch vouchers to a voucher company or a person, with a remittance. Press P to start."
       >
         <div className="flex items-center gap-2 flex-wrap">
           {selectedBatchIds.length > 0 && (

@@ -40,7 +40,7 @@ const GROUP_KEYS: { key: GroupKey; label: string }[] = [
   { key: "receivedFrom", label: "Received from" },
 ];
 
-export function lineTotal(voucher: { amount: string | number; quantity: number }): number {
+function lineTotal(voucher: { amount: string | number; quantity: number }): number {
   return (parseFloat(String(voucher.amount)) || 0) * (voucher.quantity || 0);
 }
 
@@ -74,7 +74,7 @@ export interface CompanySection {
 }
 
 /** Aggregate vouchers into company sections, each split into lines by the chosen keys. */
-export function aggregateVouchers(
+function aggregateVouchers(
   vouchers: VoucherWithRelations[],
   keys: GroupKey[],
 ): CompanySection[] {
