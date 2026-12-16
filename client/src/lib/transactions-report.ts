@@ -66,7 +66,7 @@ const STATUS_TEXT: Record<string, string> = {
   completed: "Completed",
 };
 
-export const fmtDate = (d: string | null) =>
+const fmtDate = (d: string | null) =>
   d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "";
 
 interface Group {
@@ -109,7 +109,7 @@ function matchesStatus(f: VoucherFact, status: StatusFilter): boolean {
   return status === "all" || f.status === status;
 }
 
-export function filterFacts(facts: VoucherFact[], o: TransactionsOptions): VoucherFact[] {
+function filterFacts(facts: VoucherFact[], o: TransactionsOptions): VoucherFact[] {
   return facts.filter(
     (f) =>
       (o.includeCancelled || f.status !== "cancelled") &&

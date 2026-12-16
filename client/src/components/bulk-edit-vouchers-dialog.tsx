@@ -31,7 +31,7 @@ interface BulkEditVouchersDialogProps {
 }
 
 /** Whether every field of the voucher can be bulk edited (not posted or banked). */
-export function isBulkEditable(voucher: VoucherWithRelations): boolean {
+function isBulkEditable(voucher: VoucherWithRelations): boolean {
   return isVoucherFullyEditable(voucher);
 }
 

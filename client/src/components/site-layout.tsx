@@ -12,7 +12,7 @@ const NOTICE_KEY = "voucherflow-storage-notice";
  * (staying signed in) or that remembers a choice you made (theme, sidebar),
  * so no consent banner is needed under PECR, but people should be told.
  */
-export function StorageNotice() {
+function StorageNotice() {
   const [show, setShow] = useState(false);
   useEffect(() => {
     try {
@@ -39,7 +39,7 @@ export function StorageNotice() {
   );
 }
 
-export function SiteFooter() {
+function SiteFooter() {
   return (
     <footer className="border-t">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-muted-foreground">

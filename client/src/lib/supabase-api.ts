@@ -537,15 +537,6 @@ async function handlePost(path: string, body: any): Promise<Response> {
     return jsonResponse({ id }, 201);
   }
 
-  // --- Add vouchers to batch ---
-  const batchVouchersMatch = cleanPath.match(/^\/api\/batches\/([^/]+)\/vouchers$/);
-  if (batchVouchersMatch) {
-    const batchId = batchVouchersMatch[1];
-    const current = await batchVoucherIds(batchId);
-    await saveBatch(batchId, {}, [...current, ...(data.voucherIds || [])]);
-    return jsonResponse({ ok: true });
-  }
-
   // --- Add vouchers to deposit ---
   const depositVouchersMatch = cleanPath.match(/^\/api\/deposits\/([^/]+)\/vouchers$/);
   if (depositVouchersMatch) {
@@ -701,15 +692,6 @@ async function handleDelete(path: string): Promise<Response> {
     return jsonResponse({ ok: true });
   }
 
-  // --- Remove voucher from batch ---
-  if (parts.includes("batches") && parts.includes("vouchers") && parts.length >= 5) {
-    const batchId = parts[3];
-    const voucherId = parts.at(-1)!;
-    const current = await batchVoucherIds(batchId);
-    await saveBatch(batchId, {}, current.filter((id) => id !== voucherId));
-    return jsonResponse({ ok: true, parentId: batchId });
-  }
-
   // --- Remove voucher from deposit ---
   if (parts.includes("deposits") && parts.includes("vouchers") && parts.length >= 5) {
     await rpc("remove_deposit_voucher", { p_deposit_id: parts[3], p_voucher_id: parts.at(-1)! });
@@ -758,7 +740,7 @@ async function handleDelete(path: string): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------
-// Public API: apiRequest + getQueryFn (drop-in replacements for demo-store)
+// Entry point: the app calls "REST-style" paths (/api/...) that map onto Supabase here
 // ---------------------------------------------------------------------------
 
 export async function supabaseApiRequest(method: string, input: string, body?: unknown): Promise<Response> {

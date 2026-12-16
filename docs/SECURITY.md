@@ -19,6 +19,11 @@ skipped by calling the Supabase API directly.
 | Bulk edit changes Received from, Reference and Notes on any voucher; other fields only on vouchers not yet posted or banked | `bulk_update_vouchers` |
 | Bank details and business settings (printed on remittances) can be changed by owners and admins only | RLS on `banks`, `company_settings` |
 | Only owners change roles; an account always keeps an owner | `set_member_role`, `vf_keep_an_owner` trigger |
+| Master data (companies, names, references, banks, settings, accounts) is archived, never deleted, through the API | `20261216120000_insider_hardening.sql` |
+| Amounts above zero, quantities 1 or more, length limits on all free text, logo must be an embedded image | CHECK constraints, same migration |
+| Every insert, update and delete is written to an audit log that owners and admins can read and nobody can change | `audit_log`, `vf_audit` trigger, same migration |
+| Invitations: one-time, 7-day links for one email address; only a hash of the secret is stored; only owners invite admins | `create_invitation`, `accept_invitation`, `20261216130000_legal_and_invites.sql` |
+| A closed account cannot be reached by anyone; its data is kept, not deleted | `close_account`, membership helpers, same migration |
 
 The functions and triggers are in
 `supabase/migrations/20261014120000_enforce_voucher_rules.sql`. The app calls
@@ -30,6 +35,31 @@ them from `client/src/lib/supabase-api.ts`.
 - **admin**: everything except roles and membership.
 - **user**: records and posts vouchers, makes batches and deposits; can read
   but not change banks and business settings.
+
+## Browser-side protections
+
+- **Security headers** (`client/public/_headers`): a Content Security Policy
+  that only allows the app's own scripts and Supabase, no framing
+  (clickjacking), HSTS, nosniff, strict referrer and permissions policies.
+- **CSV exports** neutralise spreadsheet formulas: text starting with
+  `= + - @` gets a leading apostrophe, so a donor name like `=HYPERLINK(...)`
+  can't run in Excel (`csvCell` in `client/src/lib/csv-export.ts`).
+- **Fonts are bundled**, so no visitor's IP address is sent to Google.
+- Passwords need at least 10 characters (set the same in Supabase, below).
+- `npm audit`: 0 known vulnerabilities at the time of writing.
+
+## Attack demo
+
+`supabase/tests/attack/run.sh` sends 40 real attacks through PostgREST
+(Supabase's API server) as three people: **Mallory**, a stranger with her own
+account; **Carol**, a staff member with the plain "user" role inside the
+victim's account; and a signed-out visitor. Before the December 2026
+hardening, 7 insider attacks succeeded
+([before](security/attack-run-before-fixes.txt)): permanently deleting
+companies and donors, recording negative amounts or zero quantities, storing
+megabytes of junk, and changing records with no trace. Now all are blocked
+([after](security/attack-run-after-fixes.txt)). No stranger or signed-out
+attack ever succeeded.
 
 ## Tests
 
@@ -58,21 +88,26 @@ These can't be done from the repository.
 2. **Rotate the old project's service-role key** (it is in Deposit-Tracker's
    git history), or delete that project.
 3. **Auth → URL configuration**: set the Site URL to the live domain and add
+   `<domain>/invite/**` as well as
    `<domain>/login` and `<domain>/reset-password` as redirect URLs. Remove any
    localhost or old-domain entries.
 4. **Auth → Providers → Email**: keep "Confirm email" on.
-5. **Auth → Attack protection**: turn on leaked-password protection, and set a
-   minimum password length (12 or more is a good default).
+5. **Auth → Attack protection**: turn on leaked-password protection, and set
+   the minimum password length to 10 (the app asks for 10).
 6. **Never** put the service-role key in the frontend or in a `VITE_` variable.
    Only `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` belong there.
 
 ## Known gaps
 
-- The business logo is stored as a data URL in `company_settings` (up to 5 MB).
-  Writes are admin-only, but it should move to Supabase Storage with
-  per-account storage policies.
-- Team invites aren't built. Clients can no longer insert `account_users`
-  rows, so invites need a database function or Edge Function.
-- The dashboard and reports load every voucher of the account (page by page)
-  and total them in the browser. That is correct, but it will get slow with
-  very large accounts; SQL views or functions should do the totals.
+- The business logo is stored as a data URL in `company_settings` (now limited
+  to an embedded image of up to about 5 MB, admins only). It should move to
+  Supabase Storage with per-account storage policies.
+- No two-factor sign-in yet. Supabase Auth supports authenticator-app (TOTP)
+  MFA; adding it is the next security feature worth building.
+- Sign-up has no CAPTCHA. Supabase rate-limits sign-ups, but turning on its
+  CAPTCHA support (hCaptcha or Cloudflare Turnstile) stops bulk fake accounts.
+- The Today page and reports load every voucher of the account (page by page)
+  and total them in the browser. Correct, but slow for very large accounts;
+  SQL views or functions should do the totals.
+- Closed accounts are kept, not erased: the operator erases them when the
+  retention period ends (see the privacy notice). There is no automatic job.

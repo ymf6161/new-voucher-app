@@ -28,45 +28,31 @@ REVOKE DELETE ON public.voucher_companies, public.names, public."references", pu
                  public.company_settings, public.accounts FROM anon, authenticated;
 
 -- 2. Sane values ---------------------------------------------------------------
-CREATE OR REPLACE FUNCTION pg_temp.add_check(tbl text, name text, expr text)
-RETURNS void LANGUAGE plpgsql AS $$
+-- One block, so it works however the SQL is run (editor, CLI or statement by statement).
+DO $$
+DECLARE c text[];
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = name AND conrelid = format('public.%I', tbl)::regclass) THEN
-    EXECUTE format('ALTER TABLE public.%I ADD CONSTRAINT %I CHECK (%s) NOT VALID', tbl, name, expr);
-  END IF;
+  FOREACH c SLICE 1 IN ARRAY ARRAY[
+    ARRAY['vouchers', 'vouchers_amount_positive', 'amount > 0 AND amount < 1000000'],
+    ARRAY['vouchers', 'vouchers_quantity_positive', 'quantity BETWEEN 1 AND 100000'],
+    ARRAY['vouchers', 'vouchers_text_lengths', 'length(coalesce(notes, '''')) <= 2000 AND length(coalesce(voucher_number, '''')) <= 100 AND length(coalesce(account_number, '''')) <= 100 AND length(type) <= 20'],
+    ARRAY['batches', 'batches_text_lengths', 'length(reference) <= 100 AND length(coalesce(notes, '''')) <= 2000'],
+    ARRAY['deposits', 'deposits_amounts_sane', 'amount_banked >= 0 AND amount_banked < 100000000 AND coalesce(abs(adjustment_amount), 0) < 100000000'],
+    ARRAY['deposits', 'deposits_text_lengths', 'length(coalesce(reference, '''')) <= 100 AND length(coalesce(notes, '''')) <= 2000 AND length(coalesce(adjustment_reason, '''')) <= 500'],
+    ARRAY['voucher_companies', 'voucher_companies_text_lengths', 'length(name) <= 200 AND length(coalesce(address, '''')) <= 500 AND length(coalesce(city, '''')) <= 100 AND length(coalesce(postcode, '''')) <= 20 AND length(coalesce(phone, '''')) <= 50 AND length(coalesce(email, '''')) <= 320'],
+    ARRAY['names', 'names_text_lengths', 'length(name) <= 200 AND length(coalesce(address, '''')) <= 500 AND length(coalesce(phone, '''')) <= 50 AND length(coalesce(email, '''')) <= 320'],
+    ARRAY['references', 'references_text_lengths', 'length(reference) <= 200 AND length(coalesce(notes, '''')) <= 2000 AND length(coalesce(contact, '''')) <= 200'],
+    ARRAY['banks', 'banks_text_lengths', 'length(name) <= 200 AND length(coalesce(account_number, '''')) <= 50 AND length(coalesce(sort_code, '''')) <= 20'],
+    ARRAY['company_settings', 'company_settings_text_lengths', 'length(business_name) <= 200 AND length(coalesce(address, '''')) <= 500 AND length(coalesce(city, '''')) <= 100 AND length(coalesce(postcode, '''')) <= 20 AND length(coalesce(phone, '''')) <= 50 AND length(coalesce(email, '''')) <= 320 AND length(coalesce(charity_number, '''')) <= 50'],
+    ARRAY['company_settings', 'company_settings_logo_is_image', 'logo_url IS NULL OR (logo_url ~ ''^data:image/(png|jpeg|gif|webp);base64,'' AND length(logo_url) <= 7000000)'],
+    ARRAY['accounts', 'accounts_name_length', 'length(name) <= 200']
+  ]
+  LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = c[2] AND conrelid = format('public.%I', c[1])::regclass) THEN
+      EXECUTE format('ALTER TABLE public.%I ADD CONSTRAINT %I CHECK (%s) NOT VALID', c[1], c[2], c[3]);
+    END IF;
+  END LOOP;
 END $$;
-
-SELECT pg_temp.add_check('vouchers', 'vouchers_amount_positive', 'amount > 0 AND amount < 1000000');
-SELECT pg_temp.add_check('vouchers', 'vouchers_quantity_positive', 'quantity BETWEEN 1 AND 100000');
-SELECT pg_temp.add_check('vouchers', 'vouchers_text_lengths',
-  'length(coalesce(notes, '''')) <= 2000 AND length(coalesce(voucher_number, '''')) <= 100
-   AND length(coalesce(account_number, '''')) <= 100 AND length(type) <= 20');
-SELECT pg_temp.add_check('batches', 'batches_text_lengths',
-  'length(reference) <= 100 AND length(coalesce(notes, '''')) <= 2000');
-SELECT pg_temp.add_check('deposits', 'deposits_amounts_sane',
-  'amount_banked >= 0 AND amount_banked < 100000000 AND coalesce(abs(adjustment_amount), 0) < 100000000');
-SELECT pg_temp.add_check('deposits', 'deposits_text_lengths',
-  'length(coalesce(reference, '''')) <= 100 AND length(coalesce(notes, '''')) <= 2000
-   AND length(coalesce(adjustment_reason, '''')) <= 500');
-SELECT pg_temp.add_check('voucher_companies', 'voucher_companies_text_lengths',
-  'length(name) <= 200 AND length(coalesce(address, '''')) <= 500 AND length(coalesce(city, '''')) <= 100
-   AND length(coalesce(postcode, '''')) <= 20 AND length(coalesce(phone, '''')) <= 50 AND length(coalesce(email, '''')) <= 320');
-SELECT pg_temp.add_check('names', 'names_text_lengths',
-  'length(name) <= 200 AND length(coalesce(address, '''')) <= 500 AND length(coalesce(phone, '''')) <= 50
-   AND length(coalesce(email, '''')) <= 320');
-SELECT pg_temp.add_check('references', 'references_text_lengths',
-  'length(reference) <= 200 AND length(coalesce(notes, '''')) <= 2000 AND length(coalesce(contact, '''')) <= 200');
-SELECT pg_temp.add_check('banks', 'banks_text_lengths',
-  'length(name) <= 200 AND length(coalesce(account_number, '''')) <= 50 AND length(coalesce(sort_code, '''')) <= 20');
-SELECT pg_temp.add_check('company_settings', 'company_settings_text_lengths',
-  'length(business_name) <= 200 AND length(coalesce(address, '''')) <= 500 AND length(coalesce(city, '''')) <= 100
-   AND length(coalesce(postcode, '''')) <= 20 AND length(coalesce(phone, '''')) <= 50 AND length(coalesce(email, '''')) <= 320
-   AND length(coalesce(charity_number, '''')) <= 50');
--- The logo is shown in every member's browser and printed on remittances: only
--- an embedded image, never a link to somebody else's server.
-SELECT pg_temp.add_check('company_settings', 'company_settings_logo_is_image',
-  'logo_url IS NULL OR (logo_url ~ ''^data:image/(png|jpeg|gif|webp);base64,'' AND length(logo_url) <= 7000000)');
-SELECT pg_temp.add_check('accounts', 'accounts_name_length', 'length(name) <= 200');
 
 -- 3. Audit trail ------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.audit_log (
