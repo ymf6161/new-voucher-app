@@ -1,4 +1,5 @@
 import type { BatchWithRelations, DepositWithRelations, VoucherWithRelations } from "@shared/schema";
+import { entryLabel } from "./voucher-rules";
 
 /** One voucher line joined to the batch it was posted in and the deposit that banked it. */
 export interface VoucherFact {
@@ -23,6 +24,16 @@ export interface VoucherFact {
   sentTo: string;
   depositRef: string;
   bank: string;
+  /** "Extra", "Missing", "Direct banking" or "Fee" for lines recorded while banking, otherwise "". */
+  entry: string;
+}
+
+const STATUS_TEXT: Record<string, string> = { sent: "Posted", deposited: "Banked" };
+
+/** A fact's status as shown in reports, e.g. "Banked (missing)". */
+export function statusLabel(fact: Pick<VoucherFact, "status" | "entry">): string {
+  const status = STATUS_TEXT[fact.status] || fact.status.charAt(0).toUpperCase() + fact.status.slice(1);
+  return fact.entry ? `${status} (${fact.entry.toLowerCase()})` : status;
 }
 
 export function toDay(value: Date | string | null | undefined): string | null {
@@ -43,6 +54,10 @@ export function buildFacts(
   return vouchers.map((v) => {
     const batch = v.batchId ? batchById.get(v.batchId) : undefined;
     const deposit = v.depositId ? depositById.get(v.depositId) : undefined;
+    const entry = entryLabel(v);
+    // Lines recorded while banking never sat in a batch: they came in, went out
+    // and were banked on the day of the deposit.
+    const bankedOnly = entry && deposit ? toDay(deposit.dateDeposited) : null;
     const amount = parseFloat(String(v.amount)) || 0;
     const quantity = v.quantity || 0;
     return {
@@ -58,17 +73,40 @@ export function buildFacts(
       quantity,
       value: amount * quantity,
       received: toDay(v.dateReceived) || "",
-      posted: batch && batch.status === "sent" ? toDay(batch.batchDate || batch.dateSent) : null,
+      posted: batch && batch.status === "sent" ? toDay(batch.batchDate || batch.dateSent) : bankedOnly,
       deposited: deposit ? toDay(deposit.dateDeposited) : null,
       batchId: batch?.id || null,
-      batchDate: batch ? toDay(batch.batchDate || batch.dateSent) : null,
+      batchDate: batch ? toDay(batch.batchDate || batch.dateSent) : bankedOnly,
       depositId: deposit?.id || null,
       batchRef: batch?.reference || "",
-      sentTo: batch ? batch.recipient?.name || batch.voucherCompany?.name || v.voucherCompany?.name || "" : "",
+      sentTo: batch ? batch.recipient?.name || batch.voucherCompany?.name || v.voucherCompany?.name || "" : bankedOnly ? deposit?.recipient?.name || deposit?.voucherCompany?.name || "" : "",
       depositRef: deposit?.reference || "",
       bank: deposit?.bank?.name || "",
+      entry,
     };
   });
+}
+
+/**
+ * Fees that were linked to a person or reference, as minus lines, so they come
+ * off that balance. They aren't vouchers, so they have no quantity. Fees left
+ * unlinked are a separate cost and only show on the deposit.
+ */
+export function buildFeeFacts(deposits: DepositWithRelations[]): VoucherFact[] {
+  return deposits
+    .filter((d) => Number(d.feeAmount) > 0 && (d.feeReceivedFromId || d.feeReferenceId))
+    .map((d) => {
+      const amount = Number(d.feeAmount);
+      const day = toDay(d.dateDeposited) || "";
+      const payer = d.recipient?.name || d.voucherCompany?.name || "";
+      return {
+        id: `fee-${d.id}`, voucherNumber: "", company: payer || "Unknown company", type: "Fee",
+        receivedFrom: d.feeReceivedFrom?.name || "(none)", reference: d.feeReference?.reference || "(none)",
+        status: "deposited", notes: "", amount, quantity: 0, value: -amount,
+        received: day, posted: day, deposited: day, batchId: null, batchDate: day, depositId: d.id,
+        batchRef: "", sentTo: payer, depositRef: d.reference || "", bank: d.bank?.name || "", entry: "Fee",
+      };
+    });
 }
 
 // ---------- periods ----------
@@ -229,6 +267,7 @@ function dimensionValue(fact: VoucherFact, dimension: Dimension, basis: DateBasi
     case "amount":
       return [fact.amount.toFixed(2).padStart(12, "0"), `£${fact.amount.toFixed(2)}`];
     case "batch":
+      if (fact.entry) return [`~${fact.entry}`, `(${fact.entry.toLowerCase()})`];
       return [fact.batchRef || "~", fact.batchRef || "(not posted)"];
     case "sentTo":
       return [fact.sentTo || "~", fact.sentTo || "(not posted)"];
@@ -236,7 +275,7 @@ function dimensionValue(fact: VoucherFact, dimension: Dimension, basis: DateBasi
       return [fact.bank || "~", fact.bank || "(not banked)"];
     case "status": {
       const order = ["unposted", "posted", "deposited", "completed", "cancelled"];
-      return [String(order.indexOf(fact.status)), fact.status.charAt(0).toUpperCase() + fact.status.slice(1)];
+      return [String(order.indexOf(fact.status)), statusLabel({ status: fact.status, entry: "" })];
     }
     default: {
       const value = String(fact[dimension] ?? "");

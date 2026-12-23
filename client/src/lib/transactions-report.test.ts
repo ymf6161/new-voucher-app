@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { VoucherFact } from "./report-data";
+import type { BatchWithRelations, DepositWithRelations, VoucherWithRelations } from "@shared/schema";
+import { buildFacts, buildFeeFacts, type VoucherFact } from "./report-data";
+import { STANDARD_REPORTS } from "./standard-reports";
 import { buildTransactionsReport, type TransactionsOptions } from "./transactions-report";
 
 const fact = (over: Partial<VoucherFact>): VoucherFact => ({
@@ -24,6 +26,7 @@ const fact = (over: Partial<VoucherFact>): VoucherFact => ({
   sentTo: "",
   depositRef: "",
   bank: "",
+  entry: "",
   ...over,
 });
 
@@ -108,5 +111,66 @@ describe("transactions report", () => {
   it("filters by status and company", () => {
     expect(run({ status: "posted" }).rows).toHaveLength(1);
     expect(run({ companies: ["Tzedaka"] }).rows).toHaveLength(1);
+  });
+});
+
+// 11 x £10 posted to an agent, one turned out missing, 5% fee; and £100 paid straight in.
+describe("lines recorded while banking", () => {
+  const company = { id: "c", name: "Achisomoch" };
+  const agent = { id: "a", name: "Quick Post" };
+  const bank = { id: "k", name: "Main" };
+  const line = (over: object) =>
+    ({ id: "x", dateReceived: "2026-10-05", type: "PPV", amount: "10", quantity: 1, status: "deposited", batchId: null, depositId: "d1", entryType: "received", voucherCompany: company, receivedFrom: { name: "Cohen" }, reference: { reference: "Roof" }, ...over }) as unknown as VoucherWithRelations;
+  const vouchers = [
+    line({ id: "1", quantity: 11, batchId: "b1" }),
+    line({ id: "2", quantity: -1, entryType: "adjustment", dateReceived: "2026-10-20" }),
+    line({ id: "3", amount: "100", depositId: "d2", entryType: "direct", type: "ACC", dateReceived: "2026-10-21" }),
+  ];
+  const batches = [{ id: "b1", reference: "B-101", batchDate: "2026-10-10", status: "sent", recipient: agent, voucherCompany: null }] as unknown as BatchWithRelations[];
+  const deposits = [
+    { id: "d1", dateDeposited: "2026-10-20", amountBanked: "95", feeAmount: "5", recipient: agent, bank, vouchers: vouchers.slice(0, 2) },
+    { id: "d2", dateDeposited: "2026-10-21", amountBanked: "100", feeAmount: "0", voucherCompany: company, bank, vouchers: vouchers.slice(2) },
+  ] as unknown as DepositWithRelations[];
+  const banked = buildFacts(vouchers, batches, deposits);
+  const report = (o: Partial<TransactionsOptions>) => buildTransactionsReport(banked, { ...base, ...o });
+  const standard = (id: string) =>
+    STANDARD_REPORTS.find((r) => r.id === id)!.build({ facts: banked, batches, deposits, period: { from: "", to: "" }, companies: [], today: "2026-12-01", search: "" });
+
+  it("takes the missing voucher off the person's and the reference's total", () => {
+    const t = report({ groupBy: "reference", detail: "total" });
+    expect(t.rows).toEqual([["Roof", 3, 11, 200]]);
+  });
+
+  it("shows a missing voucher as a minus line", () => {
+    const t = report({ detail: "each" });
+    expect(t.rows).toHaveLength(13);
+    expect(t.rows.filter((r) => r[col(t, "Amount")] === -10)).toHaveLength(1);
+    expect(t.rows.map((r) => r[col(t, "Status")])).toContain("Banked (missing)");
+    expect(t.totals![col(t, "Amount")]).toBe(200);
+  });
+
+  it("nets it off when added up as banked, and names the lines with no batch", () => {
+    const t = report({ groupBy: "deposit", detail: "banked" });
+    expect(t.rows).toContainEqual(["Achisomoch", "PPV", 10, 10, 100]);
+    const groups = report({ groupBy: "batch", detail: "total" }).rows.map((r) => r[0]);
+    expect(groups).toEqual([expect.stringContaining("B-101"), "Direct banking (never posted)", "Extra or missing when banking"]);
+  });
+
+  it("takes a fee off a balance only when it is linked to a reference", () => {
+    expect(buildFeeFacts(deposits)).toEqual([]);
+    const linked = [{ ...deposits[0], feeReferenceId: "r", feeReference: { reference: "Roof" } }] as unknown as DepositWithRelations[];
+    const withFee = [...banked, ...buildFeeFacts(linked)];
+    const run = (o: Partial<TransactionsOptions>) => buildTransactionsReport(withFee, { ...base, ...o });
+    expect(run({ groupBy: "reference", detail: "total" }).rows).toEqual([["Roof", 4, 11, 195]]);
+    const each = run({ detail: "each" });
+    expect(each.rows).toHaveLength(14);
+    expect(each.totals![col(each, "Amount")]).toBe(195);
+    expect(run({ groupBy: "deposit", detail: "banked" }).rows).toContainEqual(["Quick Post", "Fee", 5, 0, -5]);
+  });
+
+  it("leaves nothing on hand or awaiting payment, and no unexplained difference", () => {
+    expect(standard("running-balance").totals!.slice(-3)).toEqual([0, 0, 0]);
+    // qty, voucher value, fee, banked, difference
+    expect(standard("deposit-register").totals!.slice(-5)).toEqual([11, 200, 5, 195, 0]);
   });
 });

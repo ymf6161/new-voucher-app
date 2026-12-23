@@ -3,6 +3,7 @@ import {
   describePeriod,
   inPeriod,
   pivot,
+  statusLabel,
   toDay,
   type Period,
   type ReportTable,
@@ -162,7 +163,7 @@ export const STANDARD_REPORTS: StandardReport[] = [
   {
     id: "deposit-register",
     title: "Deposit register & reconciliation",
-    description: "Every deposit with the voucher value it covers, the amount banked and any difference.",
+    description: "Every deposit with the voucher value it covers, the fee, the amount banked and any difference.",
     periodLabel: "Date banked",
     build: (ctx) => {
       const rows = ctx.deposits
@@ -170,7 +171,10 @@ export const STANDARD_REPORTS: StandardReport[] = [
           const vouchers = d.vouchers || [];
           const value = sum(vouchers.map((v) => (parseFloat(String(v.amount)) || 0) * v.quantity));
           const banked = parseFloat(d.amountBanked) || 0;
-          return { date: toDay(d.dateDeposited) || "", d, qty: sum(vouchers.map((v) => v.quantity)), value, banked };
+          const fee = parseFloat(String(d.feeAmount ?? "")) || 0;
+          // In whole pence, so a matching deposit shows exactly zero.
+          const difference = Math.round((banked - (value - fee)) * 100) / 100;
+          return { date: toDay(d.dateDeposited) || "", d, qty: sum(vouchers.map((v) => v.quantity)), value, fee, banked, difference };
         })
         .filter((r) => inPeriod(r.date, ctx.period))
         .filter((r) => !ctx.companies.length || ctx.companies.includes(r.d.voucherCompany?.name || ""))
@@ -185,6 +189,7 @@ export const STANDARD_REPORTS: StandardReport[] = [
           { header: "Bank", format: "text" },
           { header: "Qty", format: "number" },
           { header: "Voucher value", format: "money" },
+          { header: "Fee", format: "money" },
           { header: "Banked", format: "money" },
           { header: "Difference", format: "money" },
         ],
@@ -195,10 +200,11 @@ export const STANDARD_REPORTS: StandardReport[] = [
           r.d.bank?.name || "",
           r.qty,
           r.value,
+          r.fee,
           r.banked,
-          r.banked - r.value,
+          r.difference,
         ]),
-        totals: ["Total", `${rows.length} deposits`, "", "", sum(rows.map((r) => r.qty)), sum(rows.map((r) => r.value)), sum(rows.map((r) => r.banked)), sum(rows.map((r) => r.banked - r.value))],
+        totals: ["Total", `${rows.length} deposits`, "", "", sum(rows.map((r) => r.qty)), sum(rows.map((r) => r.value)), sum(rows.map((r) => r.fee)), sum(rows.map((r) => r.banked)), sum(rows.map((r) => r.difference))],
       };
     },
   },
@@ -235,7 +241,7 @@ export const STANDARD_REPORTS: StandardReport[] = [
           f.receivedFrom,
           f.quantity,
           f.value,
-          capitalize(f.status),
+          statusLabel(f),
           f.batchRef,
           fmtDate(f.posted),
           fmtDate(f.deposited),
@@ -256,7 +262,7 @@ export const STANDARD_REPORTS: StandardReport[] = [
         .filter((f) => inPeriod(f.received, ctx.period))
         .filter((f) => {
           if (!terms.length) return true;
-          const text = [f.voucherNumber, f.company, f.receivedFrom, f.reference, f.notes, f.batchRef, f.depositRef, f.sentTo].join(" ").toLowerCase();
+          const text = [f.voucherNumber, f.company, f.receivedFrom, f.reference, f.notes, f.batchRef, f.depositRef, f.sentTo, f.entry].join(" ").toLowerCase();
           return terms.every((t) => text.includes(t));
         })
         .sort((a, b) => a.received.localeCompare(b.received));
@@ -282,10 +288,10 @@ export const STANDARD_REPORTS: StandardReport[] = [
           fmtDate(f.received),
           f.receivedFrom,
           fmtDate(f.posted),
-          f.batchRef ? `${f.batchRef} → ${f.sentTo}` : "",
+          f.batchRef ? `${f.batchRef} → ${f.sentTo}` : f.entry,
           fmtDate(f.deposited),
           f.depositRef ? `${f.depositRef} (${f.bank})` : "",
-          capitalize(f.status),
+          statusLabel(f),
         ]),
         totals: ["Total", `${facts.length} lines`, sum(facts.map((f) => f.value)), "", "", "", "", "", "", ""],
       };
@@ -330,11 +336,11 @@ function runningBalance(ctx: ReportContext): ReportTable {
       detail: `${f.company} from ${f.receivedFrom}`,
     }, { qtyIn: f.quantity, valueIn: f.value });
     if (f.posted) {
-      bump(`p|${f.posted}|${f.batchRef}`, {
+      bump(`p|${f.posted}|${f.batchRef || f.entry}`, {
         date: f.posted,
         order: 1,
         movement: "Posted",
-        detail: `Batch ${f.batchRef} to ${f.sentTo}`,
+        detail: f.batchRef ? `Batch ${f.batchRef} to ${f.sentTo}` : f.entry === "Direct banking" ? f.entry : `${f.entry} when banking`,
       }, { qtyOut: f.quantity, valueOut: f.value });
     }
     if (f.deposited) {

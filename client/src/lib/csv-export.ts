@@ -1,3 +1,5 @@
+import { entryLabel } from "./voucher-rules";
+
 /**
  * Quotes one CSV cell. Text that a spreadsheet would run as a formula
  * (starting with = + - @ or a tab/return) gets a leading apostrophe, so a name
@@ -60,6 +62,7 @@ export function formatVouchersForExport(vouchers: any[], names: any[], companies
       "Amount": parseFloat(v.amount) || 0,
       "Quantity": v.quantity,
       "Status": v.status,
+      "Recorded As": entryLabel(v) || "Received",
       "Notes": v.notes || "",
     };
   });
@@ -90,7 +93,12 @@ export function formatDepositsForExport(deposits: any[], banks: any[]): Record<s
       "Bank": bank?.name || "",
       "Account": bank?.accountNumber || "",
       "Quantity": (d.vouchers || []).reduce((sum: number, v: any) => sum + (v.quantity || 0), 0),
+      "Fee": parseFloat(d.feeAmount) || 0,
+      "Fee Name": d.feeReceivedFrom?.name || "",
+      "Fee Reference": d.feeReference?.reference || "",
       "Amount Banked": parseFloat(d.amountBanked) || 0,
+      "Difference": parseFloat(d.adjustmentAmount) || 0,
+      "Reason": d.adjustmentReason || "",
       "Notes": d.notes || "",
     };
   });

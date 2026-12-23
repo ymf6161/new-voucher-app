@@ -6,7 +6,7 @@ import { LEGAL } from "@/legal/company";
 
 const STEPS = [
   { icon: Inbox, title: "Receive", text: "Type vouchers in as fast as you can read them. Tab, Enter, next. A stack of fifty takes minutes, not an afternoon.", tone: "text-amber-600 bg-amber-500/10" },
-  { icon: Send, title: "Post", text: "Batch them to a voucher company, or to a person who pays cash across several companies. The remittance PDF writes itself.", tone: "text-primary bg-primary/10" },
+  { icon: Send, title: "Post", text: "Batch them to a voucher company, or to a voucher processor that pays you and claims from several companies. The remittance PDF writes itself.", tone: "text-primary bg-primary/10" },
   { icon: Landmark, title: "Bank", text: "Tick what arrived, split a line if only part was paid, note the bank fee. Reconciled, with the difference explained.", tone: "text-emerald-600 bg-emerald-500/10" },
   { icon: FileBarChart2, title: "Report", text: "Every voucher from any angle: by donor, reference, company, batch or deposit. PDF and Excel in one click.", tone: "text-violet-600 bg-violet-500/10" },
 ];

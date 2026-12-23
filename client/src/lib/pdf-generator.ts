@@ -179,7 +179,7 @@ async function generateRemittancePDF(data: RemittanceData): Promise<jsPDF> {
   doc.setLineWidth(0.2);
   doc.rect(windowX, windowY, windowWidth, windowHeight);
 
-  // A batch to a person is addressed to them; otherwise to the voucher company.
+  // A batch to a voucher processor is addressed to them; otherwise to the voucher company.
   const addressee: { name: string; address?: string | null; city?: string | null; postcode?: string | null } | null =
     batch.recipient || batch.voucherCompany || null;
   if (addressee) {
@@ -238,7 +238,7 @@ async function generateRemittancePDF(data: RemittanceData): Promise<jsPDF> {
 
   const activeVouchers = vouchers.filter((v) => v.status !== "cancelled");
 
-  // Vouchers grouped by company; a batch to a person can span several companies.
+  // Vouchers grouped by company; a batch to a processor can span several companies.
   const companySections = new Map<string, { name: string; vouchers: VoucherWithRelations[] }>();
   for (const voucher of activeVouchers) {
     const section = companySections.get(voucher.voucherCompanyId) || {

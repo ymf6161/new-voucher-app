@@ -7,6 +7,8 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MoneyInput } from "@/components/money-input";
 import {
   Dialog,
   DialogContent,
@@ -46,6 +48,8 @@ const companyFormSchema = z.object({
   postcode: z.string().optional(),
   phone: z.string().optional(),
   email: z.string().email().optional().or(z.literal("")),
+  kind: z.enum(["voucher_company", "agent"]),
+  feePercent: z.string().refine((v) => !v || (Number(v) >= 0 && Number(v) <= 100), "Enter a percentage from 0 to 100"),
 });
 
 type CompanyFormValues = z.infer<typeof companyFormSchema>;
@@ -57,8 +61,11 @@ export default function Companies() {
   const { toast } = useToast();
 
   const { data: companies = [], isLoading } = useQuery<VoucherCompany[]>({
-    queryKey: ["/api/voucher-companies"],
+    queryKey: ["/api/companies"],
   });
+  const refresh = () => {
+    for (const key of ["/api/companies", "/api/voucher-companies", "/api/agents"]) queryClient.invalidateQueries({ queryKey: [key] });
+  };
 
   const form = useForm<CompanyFormValues>({
     resolver: zodResolver(companyFormSchema),
@@ -69,8 +76,11 @@ export default function Companies() {
       postcode: "",
       phone: "",
       email: "",
+      kind: "voucher_company",
+      feePercent: "",
     },
   });
+  const isAgent = form.watch("kind") === "agent";
 
   const mutation = useMutation({
     mutationFn: async (data: CompanyFormValues) => {
@@ -81,6 +91,7 @@ export default function Companies() {
         postcode: data.postcode || null,
         phone: data.phone || null,
         email: data.email || null,
+        feePercent: data.kind === "agent" && data.feePercent ? Number(data.feePercent) : null,
       };
       if (editCompany) {
         return apiRequest("PATCH", `/api/voucher-companies/${editCompany.id}`, payload);
@@ -88,7 +99,7 @@ export default function Companies() {
       return apiRequest("POST", "/api/voucher-companies", payload);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/voucher-companies"] });
+      refresh();
       toast({
         title: editCompany ? "Company updated" : "Company created",
         description: editCompany
@@ -97,10 +108,10 @@ export default function Companies() {
       });
       handleClose();
     },
-    onError: () => {
+    onError: (error: any) => {
       toast({
-        title: "Error",
-        description: "Something went wrong. Please try again.",
+        title: "Could not save company",
+        description: error?.message?.replace(/^\d+: /, "") || "Something went wrong. Please try again.",
         variant: "destructive",
       });
     },
@@ -112,7 +123,7 @@ export default function Companies() {
       return response;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/voucher-companies"] });
+      refresh();
       setDeleteCompany(null);
       toast({
         title: "Company archived",
@@ -145,12 +156,15 @@ export default function Companies() {
       postcode: company.postcode || "",
       phone: company.phone || "",
       email: company.email || "",
+      kind: company.kind || "voucher_company",
+      feePercent: company.feePercent != null ? String(company.feePercent) : "",
     });
     setIsDialogOpen(true);
   };
 
   const columns: Column<VoucherCompany>[] = [
     { key: "name", header: "Name", sortable: true },
+    { key: "kind", header: "Type", value: (c) => (c.kind === "agent" ? "Voucher processor" : "Voucher company"), render: (c) => (c.kind === "agent" ? `Voucher processor${c.feePercent != null ? ` (${Number(c.feePercent)}% fee)` : ""}` : "Voucher company") },
     { key: "address", header: "Address", render: (c) => c.address || "-" },
     { key: "city", header: "City", render: (c) => c.city || "-" },
     { key: "postcode", header: "Postcode", render: (c) => c.postcode || "-" },
@@ -161,8 +175,8 @@ export default function Companies() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Voucher Companies"
-        description="Manage organizations that process vouchers"
+        title="Companies"
+        description="Voucher companies, and voucher processors who take your vouchers, pay you and claim from the voucher companies themselves"
       >
         <Button onClick={() => setIsDialogOpen(true)} data-testid="button-add-company">
           <Plus className="h-4 w-4 mr-2" />
@@ -241,6 +255,42 @@ export default function Companies() {
                   </FormItem>
                 )}
               />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="kind"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Type *</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-company-kind"><SelectValue /></SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="voucher_company">Voucher company</SelectItem>
+                          <SelectItem value="agent">Voucher processor (posts for you)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {isAgent && (
+                  <FormField
+                    control={form.control}
+                    name="feePercent"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Usual fee %</FormLabel>
+                        <FormControl>
+                          <MoneyInput {...field} onValueChange={field.onChange} placeholder="e.g. 5" data-testid="input-fee-percent" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </div>
               <FormField
                 control={form.control}
                 name="address"

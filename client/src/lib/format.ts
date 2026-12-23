@@ -18,7 +18,7 @@ export function formatDate(date: Date | string): string {
   }).format(d);
 }
 
-/** Who a batch or deposit went to: the recipient (with the companies it covered) or the voucher company. */
+/** Who a batch or deposit went to: the voucher processor (with the companies it covered) or the voucher company. */
 export function batchSentTo(batch: {
   recipient?: { name: string } | null;
   voucherCompany?: { name: string } | null;

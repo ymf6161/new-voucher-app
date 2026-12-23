@@ -30,7 +30,7 @@ type DepositRow = DepositWithRelations & { voucherNumbers: string };
 export default function Deposits() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [deleteDeposit, setDeleteDeposit] = useState<DepositWithRelations | null>(null);
-  const [viewDeposit, setViewDeposit] = useState<DepositWithRelations | null>(null);
+  const [viewDepositId, setViewDepositId] = useState<string | null>(null);
   const { toast } = useToast();
   useUrlActions({ do: (action) => { if (action === "new") setIsCreateDialogOpen(true); } });
 
@@ -106,8 +106,15 @@ export default function Deposits() {
       render: (deposit) => deposit.bank?.name || "-",
     },
     {
+      key: "feeAmount",
+      header: "Fee",
+      value: (deposit) => Number(deposit.feeAmount) || 0,
+      render: (deposit) => (Number(deposit.feeAmount) ? formatCurrency(deposit.feeAmount!) : "-"),
+      className: "text-right",
+    },
+    {
       key: "amountBanked",
-      header: "Amount",
+      header: "Amount banked",
       value: (deposit) => parseFloat(deposit.amountBanked),
       render: (deposit) => formatCurrency(deposit.amountBanked),
       className: "text-right font-medium",
@@ -128,7 +135,7 @@ export default function Deposits() {
       <div className="space-y-6">
         <PageHeader
           title="Bank"
-          description="Record money paid into the bank against posted vouchers. Press D to start."
+          description="Record money paid into the bank against posted vouchers, or paid in directly. Press D to start."
         >
           <Button onClick={() => setIsCreateDialogOpen(true)} data-testid="button-record-deposit">
             <Plus className="h-4 w-4 mr-2" />
@@ -159,7 +166,7 @@ export default function Deposits() {
     <div className="space-y-6">
       <PageHeader
         title="Bank"
-        description="Record money paid into the bank against posted vouchers. Press D to start."
+        description="Record money paid into the bank against posted vouchers, or paid in directly. Press D to start."
       >
         <div className="flex items-center gap-2 flex-wrap">
           <Button onClick={() => setIsCreateDialogOpen(true)} data-testid="button-record-deposit">
@@ -200,7 +207,7 @@ export default function Deposits() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setViewDeposit(deposit)}
+                  onClick={() => setViewDepositId(deposit.id)}
                   title="View & Edit Deposit"
                   data-testid={`button-view-${deposit.id}`}
                 >
@@ -223,8 +230,9 @@ export default function Deposits() {
       <RecordDepositDialog open={isCreateDialogOpen} onClose={() => setIsCreateDialogOpen(false)} />
 
       <DepositDetailsDialog
-        deposit={viewDeposit}
-        onClose={() => setViewDeposit(null)}
+        // Taken from the live list, so changes made inside the dialog show at once.
+        deposit={deposits.find((d) => d.id === viewDepositId) || null}
+        onClose={() => setViewDepositId(null)}
       />
 
       <AlertDialog open={!!deleteDeposit} onOpenChange={(open) => !open && setDeleteDeposit(null)}>
@@ -232,7 +240,7 @@ export default function Deposits() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Deposit</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete this deposit? Vouchers will be marked as posted again.
+              Are you sure you want to delete this deposit? Its vouchers will be marked as posted again. Any extra, missing or direct banking lines will be kept as cancelled.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

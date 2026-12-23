@@ -4,7 +4,7 @@ import { LogoMark } from "@/components/logo-mark";
 
 const STEPS = [
   { icon: Inbox, title: "Receive", text: "vouchers at keyboard speed, one at a time or a whole stack." },
-  { icon: Send, title: "Post", text: "them in batches to a company or a person, with a remittance PDF." },
+  { icon: Send, title: "Post", text: "them in batches to a voucher company or a voucher processor, with a remittance PDF." },
   { icon: Landmark, title: "Bank", text: "the money, split part-payments and explain every difference." },
 ];
 

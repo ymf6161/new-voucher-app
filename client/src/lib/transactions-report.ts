@@ -1,4 +1,4 @@
-import { describePeriod, inPeriod, type CellFormat, type DateBasis, type Period, type ReportTable, type VoucherFact } from "./report-data";
+import { describePeriod, inPeriod, statusLabel, type CellFormat, type DateBasis, type Period, type ReportTable, type VoucherFact } from "./report-data";
 
 // One report that shows every voucher from any angle: choose what to group by
 // and how much detail to show under each group.
@@ -24,7 +24,7 @@ export const DETAIL_LABELS: Record<Detail, string> = {
 };
 
 export const DETAIL_HELP: Record<Detail, string> = {
-  each: "One line per physical voucher. A line of 5 is shown as 5 vouchers.",
+  each: "One line per physical voucher. A line of 5 is shown as 5 vouchers; a missing voucher shows as a minus.",
   received: "One line per entry, exactly as it was recorded.",
   banked: "Added up by company, type and amount, the way vouchers are sent and banked.",
   total: "One line per group with its count, quantity and value.",
@@ -58,14 +58,6 @@ export interface TransactionsOptions {
   includeCancelled: boolean;
 }
 
-const STATUS_TEXT: Record<string, string> = {
-  unposted: "Unposted",
-  posted: "Posted",
-  deposited: "Banked",
-  cancelled: "Cancelled",
-  completed: "Completed",
-};
-
 const fmtDate = (d: string | null) =>
   d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "";
 
@@ -87,6 +79,11 @@ function groupOf(f: VoucherFact, groupBy: GroupBy): Omit<Group, "facts"> {
     case "company":
       return { key: f.company, label: f.company, sort: f.company.toLowerCase() };
     case "batch":
+      if (f.entry === "Fee") return { key: "fee", label: "Fees", sort: "3", last: true };
+      if (!f.batchId && f.entry) {
+        const direct = f.entry === "Direct banking";
+        return { key: direct ? "direct" : "adjustment", label: direct ? "Direct banking (never posted)" : "Extra or missing when banking", sort: direct ? "1" : "2", last: true };
+      }
       if (!f.batchId) return { key: "", label: "Not posted", sort: "", last: true };
       return {
         key: f.batchId,
@@ -180,12 +177,13 @@ function factCell(f: VoucherFact, field: Field, each: boolean): string | number 
     case "voucherNumber": return f.voucherNumber;
     case "receivedFrom": return f.receivedFrom === "(none)" ? "" : f.receivedFrom;
     case "reference": return f.reference === "(none)" ? "" : f.reference;
-    case "status": return STATUS_TEXT[f.status] || f.status;
+    case "status": return statusLabel(f);
     case "batch": return f.batchRef;
     case "banked": return fmtDate(f.deposited);
-    case "amount": return f.amount;
-    case "quantity": return each ? 1 : f.quantity;
-    case "value": return each ? f.amount : f.value;
+    // A missing voucher or a fee counts against the total, so on its own line it is a minus.
+    case "amount": return each && f.value < 0 ? -f.amount : f.amount;
+    case "quantity": return f.quantity;
+    case "value": return f.value;
     default: return "";
   }
 }
@@ -200,7 +198,8 @@ function aggregate(facts: VoucherFact[]) {
     line.value += f.value;
     lines.set(key, line);
   }
-  return Array.from(lines.values()).sort((a, b) => a.company.localeCompare(b.company) || a.type.localeCompare(b.type) || a.amount - b.amount);
+  // A voucher that was sent but turned out missing cancels out.
+  return Array.from(lines.values()).filter((l) => l.quantity !== 0 || l.type === "Fee").sort((a, b) => a.company.localeCompare(b.company) || a.type.localeCompare(b.type) || a.amount - b.amount);
 }
 
 // ---------- the report ----------
@@ -245,7 +244,7 @@ export function buildTransactionsReport(allFacts: VoucherFact[], o: Transactions
       }
     } else {
       for (const f of [...group.facts].sort(byReceived)) {
-        const copies = o.detail === "each" ? Math.max(f.quantity, 0) : 1;
+        const copies = o.detail === "each" ? f.entry === "Fee" ? 1 : Math.abs(f.quantity) : 1;
         for (let n = 0; n < copies; n++) rows.push(fields.map((field) => factCell(f, field, o.detail === "each")));
       }
     }

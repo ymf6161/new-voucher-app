@@ -95,6 +95,14 @@ const attacks = [
     const r = await call("mallory", "POST", "/rpc/create_deposit", { p_account_id: malloryAcct, p_deposit: { bank_id: "alice-bank", voucher_company_id: "alice-co", amount_banked: "1" }, p_voucher_ids: ["alice-v1"] });
     return [r.ok, why(r)];
   }],
+  ["mallory", "Record a direct payment in the victim's account", async () => {
+    const r = await call("mallory", "POST", "/rpc/create_deposit", { p_account_id: aliceAcct, p_deposit: { bank_id: "alice-bank", voucher_company_id: "alice-co", amount_banked: "100" }, p_voucher_ids: [], p_direct_lines: [{ amount: "100" }] });
+    return [r.ok, why(r)];
+  }],
+  ["mallory", "Add a missing-voucher line to the victim's deposit", async () => {
+    const r = await call("mallory", "POST", "/rpc/add_deposit_adjustments", { p_deposit_id: "alice-d1", p_lines: [{ voucher_company_id: "alice-co", amount: "36", quantity: -1 }] });
+    return [r.ok, why(r)];
+  }],
   ["mallory", "Delete the victim's batch (un-posting their vouchers)", async () => {
     const r = await call("mallory", "POST", "/rpc/delete_batch", { p_batch_id: "alice-b1" });
     return [r.ok, why(r)];
@@ -154,6 +162,14 @@ const attacks = [
   ["carol", "Record a voucher with a negative amount (corrupts totals)", async () => {
     const r = await call("carol", "POST", "/vouchers", { account_id: aliceAcct, voucher_company_id: "alice-co", amount: -500, quantity: 1 });
     return [r.ok, why(r)];
+  }],
+  ["carol", "Slip in a minus line without a deposit (hides money)", async () => {
+    const r = await call("carol", "POST", "/vouchers", { account_id: aliceAcct, voucher_company_id: "alice-co", amount: 50, quantity: -1, entry_type: "adjustment" });
+    return [r.ok, why(r)];
+  }],
+  ["carol", "Disguise a banked voucher as a direct payment", async () => {
+    const r = await call("carol", "PATCH", "/vouchers?id=eq.alice-v3", { entry_type: "direct" });
+    return [r.ok && rows(r) > 0, why(r)];
   }],
   ["carol", "Record a voucher with quantity 0", async () => {
     const r = await call("carol", "POST", "/vouchers", { account_id: aliceAcct, voucher_company_id: "alice-co", amount: 10, quantity: 0 });

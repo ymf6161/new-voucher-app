@@ -16,6 +16,10 @@ export type VoucherCompany = {
   postcode: string | null;
   phone: string | null;
   email: string | null;
+  /** An "agent" is shown as a voucher processor: it takes vouchers off you, pays out (usually less a fee) and claims from the voucher companies itself. */
+  kind?: "voucher_company" | "agent";
+  /** The fee a voucher processor usually takes, as a percentage. */
+  feePercent?: number | string | null;
 };
 
 export type Name = {
@@ -44,6 +48,13 @@ export type Bank = {
 
 export type VoucherStatus = "unposted" | "posted" | "deposited" | "cancelled" | "completed";
 
+/**
+ * How a voucher line came about: received and posted as usual, added or
+ * deducted while banking (a minus quantity means missing), or paid straight
+ * into the bank by the voucher company.
+ */
+export type VoucherEntryType = "received" | "adjustment" | "direct";
+
 export type Voucher = {
   id: string;
   dateReceived: Date;
@@ -59,6 +70,7 @@ export type Voucher = {
   status: string;
   batchId: string | null;
   depositId: string | null;
+  entryType?: VoucherEntryType;
 };
 
 export type VoucherWithRelations = Voucher & {
@@ -74,9 +86,9 @@ export type Batch = {
   dateSent: Date;
   batchDate: Date;
   reference: string;
-  /** Null when the batch goes to a recipient and spans several companies. */
+  /** Null when the batch goes to an agent and spans several companies. */
   voucherCompanyId: string | null;
-  recipientNameId?: string | null;
+  agentId?: string | null;
   amountSent: string;
   status: string;
   notes: string | null;
@@ -85,7 +97,8 @@ export type Batch = {
 
 export type BatchWithRelations = Batch & {
   voucherCompany: VoucherCompany | null;
-  recipient?: Name | null;
+  /** The voucher processor it went to, if not straight to a voucher company. */
+  recipient?: VoucherCompany | null;
   companyNames?: string[];
   bank?: Bank | null;
   vouchers: Voucher[];
@@ -96,9 +109,14 @@ export type Deposit = {
   dateDeposited: Date;
   bankId: string;
   voucherCompanyId: string | null;
-  recipientNameId?: string | null;
+  agentId?: string | null;
   amountBanked: string;
-  /** Banked amount minus the vouchers' value (e.g. a bank fee), with its reason. */
+  /** What the agent or company kept as its fee. */
+  feeAmount?: string | null;
+  /** Optional: whose balance the fee counts against. Left empty it is a separate cost. */
+  feeReceivedFromId?: string | null;
+  feeReferenceId?: string | null;
+  /** Any difference left after the vouchers and the fee (worked out by the database), with its reason. */
   adjustmentAmount?: string | null;
   adjustmentReason?: string | null;
   reference: string | null;
@@ -107,8 +125,11 @@ export type Deposit = {
 
 export type DepositWithRelations = Deposit & {
   bank: Bank;
+  feeReceivedFrom?: Name | null;
+  feeReference?: Reference | null;
   voucherCompany: VoucherCompany | null;
-  recipient?: Name | null;
+  /** The voucher processor it went to, if not straight to a voucher company. */
+  recipient?: VoucherCompany | null;
   vouchers: Voucher[];
 };
 
