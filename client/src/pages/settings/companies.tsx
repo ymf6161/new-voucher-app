@@ -164,7 +164,7 @@ export default function Companies() {
 
   const columns: Column<VoucherCompany>[] = [
     { key: "name", header: "Name", sortable: true },
-    { key: "kind", header: "Type", value: (c) => (c.kind === "agent" ? "Agent" : "Voucher company"), render: (c) => (c.kind === "agent" ? `Agent${c.feePercent != null ? ` (${Number(c.feePercent)}% fee)` : ""}` : "Voucher company") },
+    { key: "kind", header: "Type", value: (c) => (c.kind === "agent" ? "Voucher processor" : "Voucher company"), render: (c) => (c.kind === "agent" ? `Voucher processor${c.feePercent != null ? ` (${Number(c.feePercent)}% fee)` : ""}` : "Voucher company") },
     { key: "address", header: "Address", render: (c) => c.address || "-" },
     { key: "city", header: "City", render: (c) => c.city || "-" },
     { key: "postcode", header: "Postcode", render: (c) => c.postcode || "-" },
@@ -176,7 +176,7 @@ export default function Companies() {
     <div className="space-y-6">
       <PageHeader
         title="Companies"
-        description="Voucher companies, and agents who take your vouchers, pay you and claim from the voucher companies themselves"
+        description="Voucher companies, and voucher processors who take your vouchers, pay you and claim from the voucher companies themselves"
       >
         <Button onClick={() => setIsDialogOpen(true)} data-testid="button-add-company">
           <Plus className="h-4 w-4 mr-2" />
@@ -268,7 +268,7 @@ export default function Companies() {
                         </FormControl>
                         <SelectContent>
                           <SelectItem value="voucher_company">Voucher company</SelectItem>
-                          <SelectItem value="agent">Agent (posts for you)</SelectItem>
+                          <SelectItem value="agent">Voucher processor (posts for you)</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />

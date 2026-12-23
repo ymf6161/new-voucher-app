@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
   buildFacts,
+  buildFeeFacts,
   DATE_BASIS_LABELS,
   describePeriod,
   DIMENSION_LABELS,
@@ -56,6 +57,8 @@ export default function Reports() {
   const { data: settings } = useQuery<CompanySettings>({ queryKey: ["/api/settings"] });
 
   const facts = useMemo(() => buildFacts(vouchers, batches, deposits), [vouchers, batches, deposits]);
+  // Balances by person or reference also take off any fee linked to them.
+  const factsWithFees = useMemo(() => [...facts, ...buildFeeFacts(deposits)], [facts, deposits]);
   const today = toDay(new Date())!;
   const isLoading = vouchersLoading || batchesLoading || depositsLoading;
 
@@ -74,13 +77,13 @@ export default function Reports() {
             <TabsTrigger value="builder" data-testid="tab-builder">Report builder</TabsTrigger>
           </TabsList>
           <TabsContent value="transactions" className="mt-4">
-            <TransactionsReport facts={facts} settings={settings} />
+            <TransactionsReport facts={factsWithFees} settings={settings} />
           </TabsContent>
           <TabsContent value="standard" className="mt-4">
             <StandardReports facts={facts} batches={batches} deposits={deposits} settings={settings} today={today} />
           </TabsContent>
           <TabsContent value="builder" className="mt-4">
-            <ReportBuilder facts={facts} settings={settings} today={today} />
+            <ReportBuilder facts={factsWithFees} settings={settings} today={today} />
           </TabsContent>
         </Tabs>
       )}

@@ -79,6 +79,7 @@ function groupOf(f: VoucherFact, groupBy: GroupBy): Omit<Group, "facts"> {
     case "company":
       return { key: f.company, label: f.company, sort: f.company.toLowerCase() };
     case "batch":
+      if (f.entry === "Fee") return { key: "fee", label: "Fees", sort: "3", last: true };
       if (!f.batchId && f.entry) {
         const direct = f.entry === "Direct banking";
         return { key: direct ? "direct" : "adjustment", label: direct ? "Direct banking (never posted)" : "Extra or missing when banking", sort: direct ? "1" : "2", last: true };
@@ -179,8 +180,8 @@ function factCell(f: VoucherFact, field: Field, each: boolean): string | number 
     case "status": return statusLabel(f);
     case "batch": return f.batchRef;
     case "banked": return fmtDate(f.deposited);
-    // A missing voucher counts against the total, so on its own line it is a minus.
-    case "amount": return each && f.quantity < 0 ? -f.amount : f.amount;
+    // A missing voucher or a fee counts against the total, so on its own line it is a minus.
+    case "amount": return each && f.value < 0 ? -f.amount : f.amount;
     case "quantity": return f.quantity;
     case "value": return f.value;
     default: return "";
@@ -198,7 +199,7 @@ function aggregate(facts: VoucherFact[]) {
     lines.set(key, line);
   }
   // A voucher that was sent but turned out missing cancels out.
-  return Array.from(lines.values()).filter((l) => l.quantity !== 0).sort((a, b) => a.company.localeCompare(b.company) || a.type.localeCompare(b.type) || a.amount - b.amount);
+  return Array.from(lines.values()).filter((l) => l.quantity !== 0 || l.type === "Fee").sort((a, b) => a.company.localeCompare(b.company) || a.type.localeCompare(b.type) || a.amount - b.amount);
 }
 
 // ---------- the report ----------
@@ -243,7 +244,7 @@ export function buildTransactionsReport(allFacts: VoucherFact[], o: Transactions
       }
     } else {
       for (const f of [...group.facts].sort(byReceived)) {
-        const copies = o.detail === "each" ? Math.abs(f.quantity) : 1;
+        const copies = o.detail === "each" ? f.entry === "Fee" ? 1 : Math.abs(f.quantity) : 1;
         for (let n = 0; n < copies; n++) rows.push(fields.map((field) => factCell(f, field, o.detail === "each")));
       }
     }

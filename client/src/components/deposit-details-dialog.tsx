@@ -26,8 +26,8 @@ import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DepositLinesEditor } from "@/components/deposit-lines";
-import { linePayload, linePence, lineProblem, newLine, pence, pounds, type DraftLine } from "@/lib/deposit-math";
+import { DepositLinesEditor, PersonReferenceFields } from "@/components/deposit-lines";
+import { NOBODY, personProblem, linePayload, linePence, lineProblem, newLine, pence, pounds, type DraftLine } from "@/lib/deposit-math";
 import { entryLabel } from "@/lib/voucher-rules";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -44,6 +44,7 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
   const [editedAmount, setEditedAmount] = useState("");
   const [editedNotes, setEditedNotes] = useState("");
   const [editedFee, setEditedFee] = useState("");
+  const [feeFor, setFeeFor] = useState(NOBODY);
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [adjustmentReason, setAdjustmentReason] = useState("");
   const [selectedVoucherIds, setSelectedVoucherIds] = useState<string[]>([]);
@@ -87,6 +88,10 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
     if (!deposit) return;
     setEditedAmount(pounds(pence(deposit.amountBanked)));
     setEditedFee(pence(deposit.feeAmount) ? pounds(pence(deposit.feeAmount)) : "");
+    setFeeFor({
+      receivedFromId: deposit.feeReceivedFromId || "", receivedFrom: deposit.feeReceivedFrom?.name || "",
+      referenceId: deposit.feeReferenceId || "", reference: deposit.feeReference?.reference || "",
+    });
     setEditedNotes(deposit.notes || "");
     setAdjustmentReason(deposit.adjustmentReason || "");
     setSelectedVoucherIds([]);
@@ -98,6 +103,8 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
       if (!deposit) return;
       return apiRequest("PATCH", `/api/deposits/${deposit.id}`, {
         notes: editedNotes,
+        feeReceivedFromId: feeFor.receivedFromId || null,
+        feeReferenceId: feeFor.referenceId || null,
         // Sent only when changed: changing the money can ask for a reason.
         ...(moneyChanged ? { amountBanked: pounds(pence(editedAmount)), feeAmount: pounds(pence(editedFee)) } : {}),
         ...(moneyChanged || adjustmentReason !== (deposit.adjustmentReason || "") ? { adjustmentReason: adjustmentReason.trim() || null } : {}),
@@ -211,7 +218,14 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
                 {isEditing ? (
                   <MoneyInput value={editedFee} onValueChange={setEditedFee} placeholder="0.00" className="h-8" data-testid="input-edit-fee" />
                 ) : (
-                  <p className="font-medium">{formatCurrency(shownFee / 100)}</p>
+                  <>
+                    <p className="font-medium">{formatCurrency(shownFee / 100)}</p>
+                    {(deposit.feeReceivedFrom || deposit.feeReference) && (
+                      <p className="text-xs text-muted-foreground" data-testid="text-fee-for">
+                        from {[deposit.feeReceivedFrom?.name, deposit.feeReference?.reference].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
               <div>
@@ -236,6 +250,16 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
                 </p>
               </div>
             </div>
+
+            {isEditing && shownFee > 0 && (
+              <div className="rounded-md border bg-muted/30 p-4" data-testid="fee-link">
+                <p className="text-sm font-medium">Count the fee against someone? (optional)</p>
+                <p className="mb-2 text-xs text-muted-foreground">Choose a name or reference to take the fee off that balance. Leave both empty to keep it as a separate cost.</p>
+                <div className="flex flex-wrap gap-2">
+                  <PersonReferenceFields prefix="fee" value={feeFor} onChange={(changes) => setFeeFor((who) => ({ ...who, ...changes }))} />
+                </div>
+              </div>
+            )}
 
             {isEditing && differencePence !== 0 && (
               <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/20">
@@ -418,7 +442,7 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
                 </Button>
                 <Button
                   onClick={() => updateDepositMutation.mutate()}
-                  disabled={updateDepositMutation.isPending || needsReason || editedAmount === ""}
+                  disabled={updateDepositMutation.isPending || needsReason || (shownFee > 0 && !!personProblem(feeFor)) || editedAmount === ""}
                   data-testid="button-save-deposit"
                 >
                   <Save className="h-4 w-4 mr-2" />

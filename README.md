@@ -2,8 +2,8 @@
 
 Charity vouchers from the door to the bank. Organisations record the vouchers
 they receive (keyboard-first, one at a time or a whole stack), post them in
-batches to voucher companies or to an agent who pays them out (usually less a
-fee), record the deposits when the money arrives, including money paid straight
+batches to voucher companies or to a voucher processor that pays them out
+(usually less a fee), record the deposits when the money arrives, including money paid straight
 in, and report on all of it.
 
 **Receive → Post → Bank → Report**, for many organisations (tenants), each with

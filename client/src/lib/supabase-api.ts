@@ -108,7 +108,8 @@ async function fetchActive<T>(table: string, orderBy: string): Promise<T[]> {
   return rows.map((r: any) => mapRow<T>(r));
 }
 
-// Voucher companies and agents share a table; only the settings page shows both together.
+// Voucher processors are called "agents" in the code (kind = 'agent'). They share a
+// table with voucher companies; only the settings page shows both together.
 const fetchCompanies = () => fetchActive<VoucherCompany>("voucher_companies", "name");
 const fetchVoucherCompanies = async () => (await fetchCompanies()).filter((c) => c.kind !== "agent");
 const fetchAgents = async () => (await fetchCompanies()).filter((c) => c.kind === "agent");
@@ -206,17 +207,21 @@ async function fetchBatches(): Promise<BatchWithRelations[]> {
 
 async function fetchDeposits(): Promise<DepositWithRelations[]> {
   const aid = accountId();
-  const [deposits, vouchers, companies, banks] = await Promise.all([
+  const [deposits, vouchers, companies, banks, names, references] = await Promise.all([
     fetchAll(() => supabase.from("deposits").select("*").eq("account_id", aid).order("date_deposited", { ascending: false }).order("id")),
     fetchAll(() => supabase.from("vouchers").select("*").eq("account_id", aid).not("deposit_id", "is", null).order("id")),
     lookup<VoucherCompany>("voucher_companies"),
     lookup<Bank>("banks"),
+    lookup<Name>("names"),
+    lookup<Reference>("references"),
   ]);
 
   const vouchersByDeposit = groupBy(vouchers, "deposit_id");
   return deposits.map((deposit: any) => ({
     ...mapRow<Deposit>(deposit),
     bank: banks[deposit.bank_id],
+    feeReceivedFrom: names[deposit.fee_received_from_id] || null,
+    feeReference: references[deposit.fee_reference_id] || null,
     voucherCompany: deposit.voucher_company_id ? (companies[deposit.voucher_company_id] || null) : null,
     recipient: deposit.agent_id ? (companies[deposit.agent_id] || null) : null,
     vouchers: (vouchersByDeposit[deposit.id] || []).map((v: any) => mapRow<Voucher>(v)),

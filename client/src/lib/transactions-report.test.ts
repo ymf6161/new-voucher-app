@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BatchWithRelations, DepositWithRelations, VoucherWithRelations } from "@shared/schema";
-import { buildFacts, type VoucherFact } from "./report-data";
+import { buildFacts, buildFeeFacts, type VoucherFact } from "./report-data";
 import { STANDARD_REPORTS } from "./standard-reports";
 import { buildTransactionsReport, type TransactionsOptions } from "./transactions-report";
 
@@ -154,6 +154,18 @@ describe("lines recorded while banking", () => {
     expect(t.rows).toContainEqual(["Achisomoch", "PPV", 10, 10, 100]);
     const groups = report({ groupBy: "batch", detail: "total" }).rows.map((r) => r[0]);
     expect(groups).toEqual([expect.stringContaining("B-101"), "Direct banking (never posted)", "Extra or missing when banking"]);
+  });
+
+  it("takes a fee off a balance only when it is linked to a reference", () => {
+    expect(buildFeeFacts(deposits)).toEqual([]);
+    const linked = [{ ...deposits[0], feeReferenceId: "r", feeReference: { reference: "Roof" } }] as unknown as DepositWithRelations[];
+    const withFee = [...banked, ...buildFeeFacts(linked)];
+    const run = (o: Partial<TransactionsOptions>) => buildTransactionsReport(withFee, { ...base, ...o });
+    expect(run({ groupBy: "reference", detail: "total" }).rows).toEqual([["Roof", 4, 11, 195]]);
+    const each = run({ detail: "each" });
+    expect(each.rows).toHaveLength(14);
+    expect(each.totals![col(each, "Amount")]).toBe(195);
+    expect(run({ groupBy: "deposit", detail: "banked" }).rows).toContainEqual(["Quick Post", "Fee", 5, 0, -5]);
   });
 
   it("leaves nothing on hand or awaiting payment, and no unexplained difference", () => {

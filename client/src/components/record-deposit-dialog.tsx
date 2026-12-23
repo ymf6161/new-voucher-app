@@ -7,13 +7,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BankSelect } from "@/components/bank-select";
-import { DepositLinesEditor } from "@/components/deposit-lines";
+import { DepositLinesEditor, PersonReferenceFields } from "@/components/deposit-lines";
 import { MoneyInput } from "@/components/money-input";
 import { Textarea } from "@/components/ui/textarea";
 import { DataTable, type Column, type FilterDef } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { linePayload, linePence, lineProblem, newLine, pence, pounds, usualFee, type DraftLine } from "@/lib/deposit-math";
+import { NOBODY, personProblem, linePayload, linePence, lineProblem, newLine, pence, pounds, usualFee, type DraftLine } from "@/lib/deposit-math";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate, generateDepositReference } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
@@ -26,7 +26,7 @@ interface CompanyWithPosted {
   totalAmount: number;
 }
 
-/** Who the money came from: a voucher company, or an agent the vouchers were handed to. */
+/** Who the money came from: a voucher company, or a voucher processor the vouchers were handed to. */
 interface DepositSource {
   kind: "company" | "agent";
   id: string;
@@ -49,8 +49,9 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
   const [directCompany, setDirectCompany] = useState({ id: "", label: "" });
   /** Extra or missing vouchers, or the direct banking lines. */
   const [lines, setLines] = useState<DraftLine[]>([]);
-  /** The fee typed in, or null while it follows the agent's usual percentage. */
+  /** The fee typed in, or null while it follows the processor's usual percentage. */
   const [typedFee, setTypedFee] = useState<string | null>(null);
+  const [feeFor, setFeeFor] = useState(NOBODY);
   const [bankId, setBankId] = useState("");
   const [dateBanked, setDateBanked] = useState(today());
   const [reference, setReference] = useState(generateDepositReference());
@@ -68,6 +69,7 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
     setBankQty({});
     setLines([]);
     setTypedFee(null);
+    setFeeFor(NOBODY);
     setTypedAmount(null);
     setAdjustmentReason("");
   };
@@ -131,7 +133,7 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
   const bankedPence = bankedAmount === "" || isNaN(parseFloat(bankedAmount)) ? null : pence(bankedAmount);
   const differencePence = bankedPence === null ? 0 : bankedPence - expectedPence;
   const directLines = lines.map((line) => ({ ...line, voucherCompanyId: directCompany.id }));
-  const problem = isDirect && !directCompany.id ? "Choose the voucher company that paid." : lineProblem(isDirect ? directLines : lines);
+  const problem = isDirect && !directCompany.id ? "Choose the voucher company that paid." : lineProblem(isDirect ? directLines : lines) || (feePence > 0 ? personProblem(feeFor) : "");
 
   useEffect(() => {
     if (open && !bankId) {
@@ -185,6 +187,8 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
         dateDeposited: dateBanked,
         amountBanked: pounds(bankedPence!),
         feeAmount: pounds(feePence),
+        feeReceivedFromId: feePence > 0 ? feeFor.receivedFromId || null : null,
+        feeReferenceId: feePence > 0 ? feeFor.referenceId || null : null,
         // The database works out the difference itself; it only needs the reason.
         adjustmentReason: differencePence ? adjustmentReason.trim() : null,
         reference: reference || null,
@@ -279,6 +283,16 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
         </div>
       </div>
 
+      {feePence > 0 && (
+        <div className="rounded-md border bg-muted/30 p-4" data-testid="fee-link">
+          <p className="text-sm font-medium">Count the fee against someone? (optional)</p>
+          <p className="mb-2 text-xs text-muted-foreground">Choose a name or reference to take the fee off that balance. Leave both empty to keep it as a separate cost.</p>
+          <div className="flex flex-wrap gap-2">
+            <PersonReferenceFields prefix="fee" value={feeFor} onChange={(changes) => setFeeFor((who) => ({ ...who, ...changes }))} />
+          </div>
+        </div>
+      )}
+
       {differencePence !== 0 && (
         <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/20">
           <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
@@ -322,7 +336,7 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
   const bankingPicker = (
     <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="What are you banking?">
       {([
-        { value: "posted", icon: Receipt, title: "Posted vouchers", text: "Money for vouchers you posted to a voucher company or an agent." },
+        { value: "posted", icon: Receipt, title: "Posted vouchers", text: "Money for vouchers you posted to a voucher company or a voucher processor." },
         { value: "direct", icon: Landmark, title: "Direct banking", text: "A donor asked the voucher company to pay you straight into the bank. No voucher was received." },
       ] as const).map(({ value, icon: Icon, title, text }) => (
         <button
@@ -353,7 +367,7 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
             items: companiesWithPosted.map((c) => ({ kind: "company" as const, id: c.company.id, name: c.company.name, qty: c.totalQuantity ?? c.voucherCount, total: c.totalAmount })),
           },
           {
-            title: "Agents",
+            title: "Voucher processors",
             items: agentsWithPosted.map((a) => ({ kind: "agent" as const, id: a.company.id, name: a.company.name, feePercent: a.company.feePercent, qty: a.totalQuantity ?? a.voucherCount, total: a.totalAmount })),
           },
         ]

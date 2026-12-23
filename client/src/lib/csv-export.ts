@@ -94,6 +94,8 @@ export function formatDepositsForExport(deposits: any[], banks: any[]): Record<s
       "Account": bank?.accountNumber || "",
       "Quantity": (d.vouchers || []).reduce((sum: number, v: any) => sum + (v.quantity || 0), 0),
       "Fee": parseFloat(d.feeAmount) || 0,
+      "Fee Name": d.feeReceivedFrom?.name || "",
+      "Fee Reference": d.feeReference?.reference || "",
       "Amount Banked": parseFloat(d.amountBanked) || 0,
       "Difference": parseFloat(d.adjustmentAmount) || 0,
       "Reason": d.adjustmentReason || "",

@@ -24,7 +24,7 @@ export interface VoucherFact {
   sentTo: string;
   depositRef: string;
   bank: string;
-  /** "Extra", "Missing" or "Direct banking" for lines recorded while banking, otherwise "". */
+  /** "Extra", "Missing", "Direct banking" or "Fee" for lines recorded while banking, otherwise "". */
   entry: string;
 }
 
@@ -85,6 +85,28 @@ export function buildFacts(
       entry,
     };
   });
+}
+
+/**
+ * Fees that were linked to a person or reference, as minus lines, so they come
+ * off that balance. They aren't vouchers, so they have no quantity. Fees left
+ * unlinked are a separate cost and only show on the deposit.
+ */
+export function buildFeeFacts(deposits: DepositWithRelations[]): VoucherFact[] {
+  return deposits
+    .filter((d) => Number(d.feeAmount) > 0 && (d.feeReceivedFromId || d.feeReferenceId))
+    .map((d) => {
+      const amount = Number(d.feeAmount);
+      const day = toDay(d.dateDeposited) || "";
+      const payer = d.recipient?.name || d.voucherCompany?.name || "";
+      return {
+        id: `fee-${d.id}`, voucherNumber: "", company: payer || "Unknown company", type: "Fee",
+        receivedFrom: d.feeReceivedFrom?.name || "(none)", reference: d.feeReference?.reference || "(none)",
+        status: "deposited", notes: "", amount, quantity: 0, value: -amount,
+        received: day, posted: day, deposited: day, batchId: null, batchDate: day, depositId: d.id,
+        batchRef: "", sentTo: payer, depositRef: d.reference || "", bank: d.bank?.name || "", entry: "Fee",
+      };
+    });
 }
 
 // ---------- periods ----------

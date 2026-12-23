@@ -16,9 +16,9 @@ export type VoucherCompany = {
   postcode: string | null;
   phone: string | null;
   email: string | null;
-  /** An agent takes vouchers off you, pays out (usually less a fee) and claims from the voucher companies itself. */
+  /** An "agent" is shown as a voucher processor: it takes vouchers off you, pays out (usually less a fee) and claims from the voucher companies itself. */
   kind?: "voucher_company" | "agent";
-  /** The fee an agent usually takes, as a percentage. */
+  /** The fee a voucher processor usually takes, as a percentage. */
   feePercent?: number | string | null;
 };
 
@@ -97,7 +97,7 @@ export type Batch = {
 
 export type BatchWithRelations = Batch & {
   voucherCompany: VoucherCompany | null;
-  /** The agent it went to, if not straight to a voucher company. */
+  /** The voucher processor it went to, if not straight to a voucher company. */
   recipient?: VoucherCompany | null;
   companyNames?: string[];
   bank?: Bank | null;
@@ -113,6 +113,9 @@ export type Deposit = {
   amountBanked: string;
   /** What the agent or company kept as its fee. */
   feeAmount?: string | null;
+  /** Optional: whose balance the fee counts against. Left empty it is a separate cost. */
+  feeReceivedFromId?: string | null;
+  feeReferenceId?: string | null;
   /** Any difference left after the vouchers and the fee (worked out by the database), with its reason. */
   adjustmentAmount?: string | null;
   adjustmentReason?: string | null;
@@ -122,8 +125,10 @@ export type Deposit = {
 
 export type DepositWithRelations = Deposit & {
   bank: Bank;
+  feeReceivedFrom?: Name | null;
+  feeReference?: Reference | null;
   voucherCompany: VoucherCompany | null;
-  /** The agent it went to, if not straight to a voucher company. */
+  /** The voucher processor it went to, if not straight to a voucher company. */
   recipient?: VoucherCompany | null;
   vouchers: Voucher[];
 };

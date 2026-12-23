@@ -8,8 +8,24 @@ export const pounds = (value: number): string => (value / 100).toFixed(2);
 
 export type LineMode = "adjustment" | "direct";
 
+/** Whose balance something counts in; both are optional. */
+export interface PersonReference {
+  receivedFromId: string;
+  receivedFrom: string;
+  referenceId: string;
+  reference: string;
+}
+export const NOBODY: PersonReference = { receivedFromId: "", receivedFrom: "", referenceId: "", reference: "" };
+
+/** A name or reference that was typed but not picked or added, or "". */
+export function personProblem(who: PersonReference): string {
+  if (who.receivedFrom && !who.receivedFromId) return `Pick "${who.receivedFrom}" from the list, or add it as a new name.`;
+  if (who.reference && !who.referenceId) return `Pick "${who.reference}" from the list, or add it as a new reference.`;
+  return "";
+}
+
 /** A line being typed in while banking. */
-export interface DraftLine {
+export interface DraftLine extends PersonReference {
   key: string;
   missing: boolean;
   quantity: string;
@@ -17,10 +33,6 @@ export interface DraftLine {
   type: string;
   voucherNumber: string;
   voucherCompanyId: string;
-  receivedFromId: string;
-  receivedFrom: string;
-  referenceId: string;
-  reference: string;
   /** The banked voucher line this was started from, if any. */
   sourceId?: string;
 }
@@ -29,7 +41,7 @@ let lineNumber = 0;
 export function newLine(fields: Partial<DraftLine> = {}): DraftLine {
   return {
     key: `line-${++lineNumber}`, missing: true, quantity: "1", amount: "", type: "PPV", voucherNumber: "", voucherCompanyId: "",
-    receivedFromId: "", receivedFrom: "", referenceId: "", reference: "", ...fields,
+    ...NOBODY, ...fields,
   };
 }
 
@@ -44,8 +56,8 @@ export function lineProblem(lines: DraftLine[]): string {
     if (!pence(line.amount)) return "Enter the amount of each line.";
     if (!Number(line.quantity)) return "Enter how many vouchers each line is for.";
     if (!line.voucherCompanyId) return "Choose the voucher company for each line.";
-    if (line.receivedFrom && !line.receivedFromId) return `Pick "${line.receivedFrom}" from the list, or add it as a new name.`;
-    if (line.reference && !line.referenceId) return `Pick "${line.reference}" from the list, or add it as a new reference.`;
+    const person = personProblem(line);
+    if (person) return person;
   }
   return "";
 }
@@ -63,7 +75,7 @@ export function linePayload(line: DraftLine) {
   };
 }
 
-/** An agent's usual fee on a total, in pence. */
+/** A voucher processor's usual fee on a total, in pence. */
 export function usualFee(totalPence: number, percent: number | string | null | undefined): number {
   return Math.max(0, Math.round((totalPence * (Number(percent) || 0)) / 100));
 }

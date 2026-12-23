@@ -243,7 +243,7 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
       setRecipientId(agent.id);
       setRecipientLabel(agent.name);
     },
-    onError: (error: any) => toast({ title: "Could not add agent", description: error?.message, variant: "destructive" }),
+    onError: (error: any) => toast({ title: "Could not add voucher processor", description: error?.message, variant: "destructive" }),
   });
 
   const saveMutation = useMutation({
@@ -302,7 +302,7 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
             <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Send to">
               {([
                 { value: "company", icon: Building2, title: "A voucher company", text: "Post one company's vouchers to that company." },
-                { value: "agent", icon: Handshake, title: "An agent", text: "A company that takes your vouchers, pays you (usually less a fee) and claims from the voucher companies itself." },
+                { value: "agent", icon: Handshake, title: "A voucher processor", text: "A company that takes your vouchers, pays you (usually less a fee) and claims from the voucher companies itself." },
               ] as const).map(({ value, icon: Icon, title, text }) => (
                 <button
                   key={value}
@@ -327,12 +327,12 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
 
             {kind === "agent" && (
               <div className="space-y-1">
-                <Label>Agent</Label>
+                <Label>Voucher processor</Label>
                 <AutoCompleteDropdown
                   value={recipientId}
                   displayValue={recipientLabel}
                   options={agents.map((a) => ({ id: a.id, label: a.name }))}
-                  placeholder="Type the agent's name, or add a new one..."
+                  placeholder="Type the processor's name, or add a new one..."
                   onValueChange={(label, id) => {
                     setRecipientLabel(label);
                     setRecipientId(id);

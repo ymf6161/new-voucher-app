@@ -250,11 +250,11 @@ SELECT tests.ok((SELECT kind = 'agent' AND account_id = :'alice_acct' FROM vouch
                  WHERE id = (SELECT agent_id FROM batches WHERE id = :'batch2')), 'a person sent by the old app is saved as an agent company');
 INSERT INTO voucher_companies (id, account_id, name, kind, fee_percent) VALUES ('a-agent', :'alice_acct', 'Quick Post Ltd', 'agent', 5);
 SELECT tests.fails($$INSERT INTO vouchers (account_id, voucher_company_id, amount) VALUES ('$$ || :'alice_acct' || $$', 'a-agent', 5)$$,
-  'agent cannot be used', 'a voucher cannot be recorded against an agent');
+  'processor cannot be used', 'a voucher cannot be recorded against an agent');
 INSERT INTO vouchers (id, account_id, voucher_company_id, amount, quantity, received_from_id, reference_id)
 VALUES ('a-t11', :'alice_acct', 'a-co1', 10, 11, 'a-name', 'a-ref');
 SELECT tests.fails($$SELECT save_batch('$$ || :'alice_acct' || $$', NULL, '{"agent_id":"a-co1"}', ARRAY['a-t11'])$$,
-  'not an agent', 'a voucher company cannot be used as an agent');
+  'not a voucher processor', 'a voucher company cannot be used as a processor');
 SELECT save_batch(:'alice_acct', NULL, '{"agent_id":"a-agent"}', ARRAY['a-t11']) AS agbatch \gset
 SELECT tests.fails($$UPDATE voucher_companies SET kind = 'voucher_company' WHERE id = 'a-agent'$$, 'already in use', 'an agent in use cannot change type');
 SELECT tests.fails($$SELECT create_deposit('$$ || :'alice_acct' || $$', '{"bank_id":"a-bank","voucher_company_id":"a-co1","amount_banked":"110"}', ARRAY['a-t11'])$$,
@@ -272,6 +272,10 @@ SELECT tests.ok((SELECT adjustment_amount IS NULL AND fee_amount = 5 FROM deposi
 SELECT tests.ok((SELECT quantity = -1 AND status = 'deposited' AND received_from_id = 'a-name' AND reference_id = 'a-ref' FROM vouchers
                  WHERE deposit_id = :'agdep' AND entry_type = 'adjustment'), 'the missing voucher is a minus line against the person and reference');
 SELECT tests.ok((SELECT sum(amount * quantity) = 100 FROM vouchers WHERE deposit_id = :'agdep'), 'the lines add up to what was really received');
+SELECT tests.ok((SELECT fee_reference_id IS NULL AND fee_received_from_id IS NULL FROM deposits WHERE id = :'agdep'), 'a fee does not have to be linked to anyone');
+SELECT update_deposit(:'agdep', '{"fee_received_from_id":"a-name","fee_reference_id":"a-ref"}');
+SELECT tests.ok((SELECT fee_reference_id = 'a-ref' AND fee_received_from_id = 'a-name' FROM deposits WHERE id = :'agdep'), 'a fee can be linked to a person and a reference');
+SELECT tests.fails($$SELECT update_deposit('$$ || :'agdep' || $$', '{"fee_reference_id":"b-ref"}')$$, 'does not belong', 'a fee cannot be linked to another account''s reference');
 SELECT id AS minus FROM vouchers WHERE deposit_id = :'agdep' AND entry_type = 'adjustment' \gset
 SELECT tests.fails($$UPDATE vouchers SET quantity = -5 WHERE id = '$$ || :'minus' || $$'$$, 'recorded when banking', 'an adjustment line''s quantity is locked');
 SELECT tests.ok(tests.rows($$UPDATE vouchers SET notes = 'called them' WHERE id = '$$ || :'minus' || $$'$$) = 1, 'its notes can be changed');

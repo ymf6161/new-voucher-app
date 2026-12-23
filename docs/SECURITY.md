@@ -17,7 +17,7 @@ skipped by calling the Supabase API directly.
 | Batches and deposits change only through functions that run as one transaction and re-check status rules | `save_batch`, `set_batch_status`, `delete_batch`, `create_deposit`, `update_deposit`, `add_deposit_vouchers`, `add_deposit_adjustments`, `remove_deposit_voucher`, `delete_deposit` |
 | Extra, missing and direct banking lines exist only as part of a deposit, and are cancelled rather than deleted when it is undone | `vf_guard_voucher_writes`, `vf_add_deposit_lines` |
 | A deposit's vouchers, fee and banked amount must add up, or a reason is recorded | `vf_settle_deposit` |
-| Only agents can be used as agents, and only voucher companies on vouchers | `vf_check_links`, `vf_guard_company_kind` |
+| Only voucher processors (`kind = 'agent'`) can be used as processors, and only voucher companies on vouchers | `vf_check_links`, `vf_guard_company_kind` |
 | A batch's total is worked out from its vouchers | `save_batch` |
 | Bulk edit changes Received from, Reference and Notes on any voucher; other fields only on vouchers not yet posted or banked | `bulk_update_vouchers` |
 | Bank details and business settings (printed on remittances) can be changed by owners and admins only | RLS on `banks`, `company_settings` |

@@ -7,9 +7,69 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { pence, type DraftLine, type LineMode } from "@/lib/deposit-math";
+import { pence, type DraftLine, type LineMode, type PersonReference } from "@/lib/deposit-math";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Name, Reference, VoucherCompany } from "@shared/schema";
+
+const fieldLabel = "mb-1 block text-xs text-muted-foreground";
+
+interface PersonReferenceFieldsProps {
+  value: PersonReference;
+  onChange: (changes: Partial<PersonReference>) => void;
+  prefix: string;
+  testId?: string;
+}
+
+/** Optional person and reference pickers; new ones can be typed in on the spot. */
+export function PersonReferenceFields({ value, onChange, prefix, testId = "" }: PersonReferenceFieldsProps) {
+  const { toast } = useToast();
+  const { data: names = [] } = useQuery<Name[]>({ queryKey: ["/api/names"] });
+  const { data: references = [] } = useQuery<Reference[]>({ queryKey: ["/api/references"] });
+
+  const create = async <T extends { id: string }>(url: string, body: object, what: string): Promise<T | null> => {
+    try {
+      const row = (await (await apiRequest("POST", url, body)).json()) as T;
+      queryClient.invalidateQueries({ queryKey: [url] });
+      return row;
+    } catch (error: any) {
+      toast({ title: `Could not add ${what}`, description: error?.message?.replace(/^\d+: /, ""), variant: "destructive" });
+      return null;
+    }
+  };
+
+  return (
+    <>
+      <label className="min-w-36 flex-1" data-testid={`${prefix}-name${testId}`}>
+        <span className={fieldLabel}>Received from</span>
+        <AutoCompleteDropdown
+          value={value.receivedFromId}
+          displayValue={value.receivedFrom}
+          options={names.map((n) => ({ id: n.id, label: n.name }))}
+          placeholder="Name (optional)"
+          onValueChange={(label, id) => onChange({ receivedFrom: label, receivedFromId: id })}
+          onCreateNew={async (name) => {
+            const row = await create<Name>("/api/names", { name }, "name");
+            if (row) onChange({ receivedFrom: row.name, receivedFromId: row.id });
+          }}
+        />
+      </label>
+      <label className="min-w-36 flex-1" data-testid={`${prefix}-reference${testId}`}>
+        <span className={fieldLabel}>Reference</span>
+        <AutoCompleteDropdown
+          value={value.referenceId}
+          displayValue={value.reference}
+          options={references.map((r) => ({ id: r.id, label: r.reference }))}
+          placeholder="Reference (optional)"
+          onValueChange={(label, id) => onChange({ reference: label, referenceId: id })}
+          onCreateNew={async (reference) => {
+            const row = await create<Reference>("/api/references", { reference }, "reference");
+            if (row) onChange({ reference: row.reference, referenceId: row.id });
+          }}
+        />
+      </label>
+    </>
+  );
+}
 
 interface DepositLinesEditorProps {
   mode: LineMode;
@@ -27,9 +87,6 @@ interface DepositLinesEditorProps {
  * a reference, and new ones can be typed in on the spot.
  */
 export function DepositLinesEditor({ mode, lines, onChange, onAdd, companies }: DepositLinesEditorProps) {
-  const { toast } = useToast();
-  const { data: names = [] } = useQuery<Name[]>({ queryKey: ["/api/names"] });
-  const { data: references = [] } = useQuery<Reference[]>({ queryKey: ["/api/references"] });
   const boxRef = useRef<HTMLDivElement>(null);
   const lineCount = useRef(lines.length);
 
@@ -45,18 +102,6 @@ export function DepositLinesEditor({ mode, lines, onChange, onAdd, companies }: 
   const patch = (key: string, changes: Partial<DraftLine>) =>
     onChange((all) => all.map((line) => (line.key === key ? { ...line, ...changes } : line)));
 
-  const create = async <T extends { id: string }>(url: string, body: object, what: string): Promise<T | null> => {
-    try {
-      const row = (await (await apiRequest("POST", url, body)).json()) as T;
-      queryClient.invalidateQueries({ queryKey: [url] });
-      return row;
-    } catch (error: any) {
-      toast({ title: `Could not add ${what}`, description: error?.message?.replace(/^\d+: /, ""), variant: "destructive" });
-      return null;
-    }
-  };
-
-  const fieldLabel = "mb-1 block text-xs text-muted-foreground";
   return (
     <div ref={boxRef} className="space-y-2">
       {lines.map((line, index) => (
@@ -108,34 +153,7 @@ export function DepositLinesEditor({ mode, lines, onChange, onAdd, companies }: 
               </Select>
             </div>
           )}
-          <label className="min-w-36 flex-1" data-testid={`line-name-${index}`}>
-            <span className={fieldLabel}>Received from</span>
-            <AutoCompleteDropdown
-              value={line.receivedFromId}
-              displayValue={line.receivedFrom}
-              options={names.map((n) => ({ id: n.id, label: n.name }))}
-              placeholder="Name (optional)"
-              onValueChange={(label, id) => patch(line.key, { receivedFrom: label, receivedFromId: id })}
-              onCreateNew={async (name) => {
-                const row = await create<Name>("/api/names", { name }, "name");
-                if (row) patch(line.key, { receivedFrom: row.name, receivedFromId: row.id });
-              }}
-            />
-          </label>
-          <label className="min-w-36 flex-1" data-testid={`line-reference-${index}`}>
-            <span className={fieldLabel}>Reference</span>
-            <AutoCompleteDropdown
-              value={line.referenceId}
-              displayValue={line.reference}
-              options={references.map((r) => ({ id: r.id, label: r.reference }))}
-              placeholder="Reference (optional)"
-              onValueChange={(label, id) => patch(line.key, { reference: label, referenceId: id })}
-              onCreateNew={async (reference) => {
-                const row = await create<Reference>("/api/references", { reference }, "reference");
-                if (row) patch(line.key, { reference: row.reference, referenceId: row.id });
-              }}
-            />
-          </label>
+          <PersonReferenceFields value={line} onChange={(changes) => patch(line.key, changes)} testId={`-${index}`} prefix="line" />
           <label className="w-24">
             <span className={fieldLabel}>{mode === "direct" ? "Amount *" : "Each *"}</span>
             <MoneyInput

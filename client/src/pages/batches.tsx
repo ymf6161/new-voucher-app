@@ -206,7 +206,7 @@ export default function Batches() {
     <div className="space-y-6">
       <PageHeader
         title="Post"
-        description="Batch vouchers to a voucher company or an agent, with a remittance. Press P to start."
+        description="Batch vouchers to a voucher company or a voucher processor, with a remittance. Press P to start."
       >
         <div className="flex items-center gap-2 flex-wrap">
           {selectedBatchIds.length > 0 && (
@@ -243,7 +243,7 @@ export default function Batches() {
             <EmptyState
               icon={Send}
               title="No batches yet"
-              description="Create your first batch to post vouchers to a voucher company or an agent."
+              description="Create your first batch to post vouchers to a voucher company or a voucher processor."
             >
               <Button onClick={() => openEditor(null)} data-testid="button-create-first-batch">
                 <Plus className="h-4 w-4 mr-2" />
