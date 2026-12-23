@@ -39,7 +39,7 @@ export const WORKFLOW: NavItem[] = [
 ];
 
 export const LISTS: NavItem[] = [
-  { title: "Voucher companies", url: "/settings/companies", icon: Building2, keys: "g c" },
+  { title: "Companies", url: "/settings/companies", icon: Building2, keys: "g c" },
   { title: "Names", url: "/settings/names", icon: UserRound, keys: "g n" },
   { title: "References", url: "/settings/references", icon: Tag },
   { title: "Banks", url: "/settings/banks", icon: CreditCard },

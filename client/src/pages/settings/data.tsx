@@ -1,4 +1,5 @@
 import { useState } from "react";
+import writeXlsxFile from "write-excel-file/browser";
 import { Download, Lock, ShieldAlert } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
+import { buildExportSheets } from "@/lib/data-export";
 import { LEGAL } from "@/legal/company";
 
 const clean = (err: unknown) => (err instanceof Error ? err.message.replace(/^\d+: /, "") : String(err));
@@ -34,15 +36,8 @@ export default function YourData() {
     setExporting(true);
     try {
       const data = await (await apiRequest("GET", "/api/export")).json();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `voucherflow-${(currentAccount?.name || "export").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      const name = (currentAccount?.name || "export").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      await writeXlsxFile(buildExportSheets(data)).toFile(`voucherflow-${name}-${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch (err) {
       toast({ title: "Download failed", description: clean(err), variant: "destructive" });
     } finally {
@@ -70,8 +65,8 @@ export default function YourData() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base"><Download className="h-4 w-4" /> Download all data</CardTitle>
           <CardDescription>
-            Every voucher, batch, deposit, name, company, reference, bank and setting, plus your team list, in one JSON file
-            you can keep or move to another system. For spreadsheets, use the Excel exports in Reports.
+            Every voucher, batch, deposit, name, company, reference, bank and setting, plus your team list, in one Excel file
+            with a sheet for each. Keep it as a copy or move it to another system.
           </CardDescription>
         </CardHeader>
         <CardContent>

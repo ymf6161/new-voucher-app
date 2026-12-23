@@ -244,6 +244,63 @@ SELECT tests.fails($$SELECT vf_split_voucher('a-v5', 1)$$, 'permission denied', 
 SELECT delete_deposit(:'dep3');
 SELECT delete_batch(:'batch3');
 
+-- Agents, extra/missing vouchers and direct banking ---------------------------
+-- a-v1 is 2 x £10 (a-co1), a-v3 belongs to a-co2; both unposted here.
+SELECT tests.ok((SELECT kind = 'agent' AND account_id = :'alice_acct' FROM voucher_companies
+                 WHERE id = (SELECT agent_id FROM batches WHERE id = :'batch2')), 'a person sent by the old app is saved as an agent company');
+INSERT INTO voucher_companies (id, account_id, name, kind, fee_percent) VALUES ('a-agent', :'alice_acct', 'Quick Post Ltd', 'agent', 5);
+SELECT tests.fails($$INSERT INTO vouchers (account_id, voucher_company_id, amount) VALUES ('$$ || :'alice_acct' || $$', 'a-agent', 5)$$,
+  'agent cannot be used', 'a voucher cannot be recorded against an agent');
+INSERT INTO vouchers (id, account_id, voucher_company_id, amount, quantity, received_from_id, reference_id)
+VALUES ('a-t11', :'alice_acct', 'a-co1', 10, 11, 'a-name', 'a-ref');
+SELECT tests.fails($$SELECT save_batch('$$ || :'alice_acct' || $$', NULL, '{"agent_id":"a-co1"}', ARRAY['a-t11'])$$,
+  'not an agent', 'a voucher company cannot be used as an agent');
+SELECT save_batch(:'alice_acct', NULL, '{"agent_id":"a-agent"}', ARRAY['a-t11']) AS agbatch \gset
+SELECT tests.fails($$UPDATE voucher_companies SET kind = 'voucher_company' WHERE id = 'a-agent'$$, 'already in use', 'an agent in use cannot change type');
+SELECT tests.fails($$SELECT create_deposit('$$ || :'alice_acct' || $$', '{"bank_id":"a-bank","voucher_company_id":"a-co1","amount_banked":"110"}', ARRAY['a-t11'])$$,
+  'no longer available', 'vouchers handed to an agent cannot be banked as if the voucher company paid');
+SELECT tests.fails($$SELECT create_deposit('$$ || :'alice_acct' || $$', '{"bank_id":"a-bank","agent_id":"a-agent","amount_banked":"95"}', ARRAY['a-t11'])$$,
+  'reason for the difference of -15.00', 'an unexplained difference needs a reason');
+SELECT tests.fails($$SELECT create_deposit('$$ || :'alice_acct' || $$', '{"bank_id":"a-bank","agent_id":"a-agent","amount_banked":"0"}', ARRAY['a-t11'], '{}',
+  '[{"voucher_company_id":"a-co1","amount":"10","quantity":-12}]')$$, 'More vouchers are marked missing', 'cannot mark more missing than were banked');
+SELECT tests.fails($$SELECT create_deposit('$$ || :'alice_acct' || $$', '{"bank_id":"a-bank","agent_id":"a-agent","amount_banked":"0"}', ARRAY['a-t11'], '{}',
+  '[{"voucher_company_id":"b-co","amount":"10","quantity":1}]')$$, 'does not belong', 'an extra voucher cannot use another account''s company');
+-- 11 x £10 sent, one missing, 5% fee on £100: £95 banked and nothing left over.
+SELECT create_deposit(:'alice_acct', '{"bank_id":"a-bank","agent_id":"a-agent","amount_banked":"95","fee_amount":"5"}', ARRAY['a-t11'], '{}',
+  '[{"voucher_company_id":"a-co1","amount":"10","quantity":-1,"received_from_id":"a-name","reference_id":"a-ref"}]') AS agdep \gset
+SELECT tests.ok((SELECT adjustment_amount IS NULL AND fee_amount = 5 FROM deposits WHERE id = :'agdep'), 'fee and missing voucher explain the whole deposit');
+SELECT tests.ok((SELECT quantity = -1 AND status = 'deposited' AND received_from_id = 'a-name' AND reference_id = 'a-ref' FROM vouchers
+                 WHERE deposit_id = :'agdep' AND entry_type = 'adjustment'), 'the missing voucher is a minus line against the person and reference');
+SELECT tests.ok((SELECT sum(amount * quantity) = 100 FROM vouchers WHERE deposit_id = :'agdep'), 'the lines add up to what was really received');
+SELECT id AS minus FROM vouchers WHERE deposit_id = :'agdep' AND entry_type = 'adjustment' \gset
+SELECT tests.fails($$UPDATE vouchers SET quantity = -5 WHERE id = '$$ || :'minus' || $$'$$, 'recorded when banking', 'an adjustment line''s quantity is locked');
+SELECT tests.ok(tests.rows($$UPDATE vouchers SET notes = 'called them' WHERE id = '$$ || :'minus' || $$'$$) = 1, 'its notes can be changed');
+SELECT tests.fails($$INSERT INTO vouchers (account_id, voucher_company_id, amount, quantity) VALUES ('$$ || :'alice_acct' || $$', 'a-co1', 5, -1)$$,
+  'vouchers_quantity_positive', 'a normal voucher cannot have a minus quantity');
+SELECT tests.fails($$INSERT INTO vouchers (account_id, voucher_company_id, amount, quantity, entry_type) VALUES ('$$ || :'alice_acct' || $$', 'a-co1', 5, -1, 'adjustment')$$,
+  'recorded when banking', 'an adjustment line cannot be written outside a deposit');
+SELECT add_deposit_adjustments(:'agdep', '[{"voucher_company_id":"a-co2","amount":"20","quantity":1,"reference_id":"a-ref"}]');
+SELECT tests.ok((SELECT adjustment_amount = -20 FROM deposits WHERE id = :'agdep'), 'an extra voucher added later updates the difference');
+SELECT set_config('request.jwt.claim.sub', 'b0000000-0000-0000-0000-00000000000b', false);
+SELECT tests.fails($$SELECT add_deposit_adjustments('$$ || :'agdep' || $$', '[{"amount":"5"}]')$$, 'not allowed', 'Bob cannot add lines to Alice''s deposit');
+SELECT tests.fails($$SELECT create_deposit('$$ || :'alice_acct' || $$', '{"bank_id":"a-bank","voucher_company_id":"a-co1","amount_banked":"5"}', '{}', '{}', '[]', '[{"amount":"5"}]')$$,
+  'not allowed', 'Bob cannot record direct banking in Alice''s account');
+SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000000a', false);
+SELECT tests.fails($$SELECT vf_add_deposit_lines(d, '[]', 'direct') FROM deposits d$$, 'permission denied', 'the line helper cannot be called through the API');
+SELECT delete_deposit(:'agdep');
+SELECT tests.ok((SELECT status = 'cancelled' AND deposit_id IS NULL FROM vouchers WHERE id = :'minus'), 'undoing a deposit cancels its adjustment lines, not deletes them');
+SELECT tests.fails($$DELETE FROM vouchers WHERE id = '$$ || :'minus' || $$'$$, 'recorded when banking', 'and they still cannot be deleted');
+SELECT tests.ok(((SELECT bulk_update_vouchers(:'alice_acct', ARRAY[:'minus'], '{"status":"unposted"}'))->>'updated') = '0', 'nor brought back by bulk edit');
+SELECT delete_batch(:'agbatch');
+-- A donor has the voucher company pay £100 straight in.
+SELECT create_deposit(:'alice_acct', '{"bank_id":"a-bank","voucher_company_id":"a-co1","amount_banked":"100","date_deposited":"2026-12-01"}', '{}', '{}', '[]',
+  '[{"amount":"100","received_from_id":"a-name","reference_id":"a-ref"}]') AS direct \gset
+SELECT tests.ok((SELECT entry_type = 'direct' AND status = 'deposited' AND batch_id IS NULL AND voucher_company_id = 'a-co1' AND received_from_id = 'a-name'
+                   AND date_received::date = '2026-12-01' FROM vouchers WHERE deposit_id = :'direct'), 'direct banking records a banked line without posting');
+SELECT tests.fails($$SELECT create_deposit('$$ || :'alice_acct' || $$', '{"bank_id":"a-bank","voucher_company_id":"a-co1","amount_banked":"100"}', '{}', '{}', '[]', '[{"amount":"90"}]')$$,
+  'reason for the difference', 'direct banking must add up too');
+SELECT delete_deposit(:'direct');
+
 -- Roles --------------------------------------------------------------------
 SELECT set_config('request.jwt.claim.sub', 'c0000000-0000-0000-0000-00000000000c', false);
 SELECT tests.ok((SELECT count(*) FROM banks WHERE account_id = :'alice_acct') = 1, 'a plain user can read banks');

@@ -108,7 +108,10 @@ async function fetchActive<T>(table: string, orderBy: string): Promise<T[]> {
   return rows.map((r: any) => mapRow<T>(r));
 }
 
-const fetchVoucherCompanies = () => fetchActive<VoucherCompany>("voucher_companies", "name");
+// Voucher companies and agents share a table; only the settings page shows both together.
+const fetchCompanies = () => fetchActive<VoucherCompany>("voucher_companies", "name");
+const fetchVoucherCompanies = async () => (await fetchCompanies()).filter((c) => c.kind !== "agent");
+const fetchAgents = async () => (await fetchCompanies()).filter((c) => c.kind === "agent");
 const fetchNames = () => fetchActive<Name>("names", "name");
 const fetchReferences = () => fetchActive<Reference>("references", "reference");
 const fetchBanks = () => fetchActive<Bank>("banks", "name");
@@ -130,18 +133,25 @@ async function fetchSettings(): Promise<CompanySettings | null> {
   return data ? mapRow<CompanySettings>(data) : null;
 }
 
+/** Batches handed to an agent: id → agent id. */
+async function agentBatches(): Promise<Map<string, string>> {
+  const rows = await fetchAccountRows("batches", "id, agent_id");
+  return new Map(rows.filter((b: any) => b.agent_id).map((b: any) => [b.id, b.agent_id]));
+}
+
 async function fetchVouchers(params: URLSearchParams): Promise<VoucherWithRelations[]> {
   const aid = accountId();
   const status = params.get("status");
   const companyIds = (params.get("companyId") || "").split(",").filter(Boolean);
 
   let batchIds: string[] | null = null;
-  if (params.has("recipientId")) {
-    const batches = await fetchAll(() =>
-      supabase.from("batches").select("id").eq("account_id", aid).eq("recipient_name_id", params.get("recipientId")).order("id"),
-    );
-    batchIds = batches.map((b: any) => b.id);
+  let withAgents: Map<string, string> | null = null;
+  if (params.has("agentId")) {
+    batchIds = [...(await agentBatches())].filter(([, agent]) => agent === params.get("agentId")).map(([id]) => id);
     if (!batchIds.length) return [];
+  } else if (status === "posted" && companyIds.length) {
+    // Vouchers an agent holds will be paid by the agent, not by the voucher company.
+    withAgents = await agentBatches();
   }
 
   const build = () => {
@@ -162,7 +172,7 @@ async function fetchVouchers(params: URLSearchParams): Promise<VoucherWithRelati
     lookup<Reference>("references"),
   ]);
 
-  return voucherRows.map((row: any) => ({
+  return voucherRows.filter((row: any) => !withAgents?.has(row.batch_id)).map((row: any) => ({
     ...mapRow<Voucher>(row),
     voucherCompany: companies[row.voucher_company_id],
     receivedFrom: names[row.received_from_id],
@@ -172,11 +182,10 @@ async function fetchVouchers(params: URLSearchParams): Promise<VoucherWithRelati
 
 async function fetchBatches(): Promise<BatchWithRelations[]> {
   const aid = accountId();
-  const [batches, vouchers, companies, names, banks] = await Promise.all([
+  const [batches, vouchers, companies, banks] = await Promise.all([
     fetchAll(() => supabase.from("batches").select("*").eq("account_id", aid).order("batch_date", { ascending: false }).order("id")),
     fetchAccountRows("vouchers", "id, voucher_company_id, quantity, amount, status, batch_id, deposit_id"),
     lookup<VoucherCompany>("voucher_companies"),
-    lookup<Name>("names", "id, name"),
     lookup<Bank>("banks"),
   ]);
 
@@ -187,7 +196,7 @@ async function fetchBatches(): Promise<BatchWithRelations[]> {
     return {
       ...mapRow<Batch>(batch),
       voucherCompany: batch.voucher_company_id ? (companies[batch.voucher_company_id] || null) : null,
-      recipient: batch.recipient_name_id ? { id: batch.recipient_name_id, name: names[batch.recipient_name_id]?.name } as Name : null,
+      recipient: batch.agent_id ? (companies[batch.agent_id] || null) : null,
       bank: batch.bank_id ? (banks[batch.bank_id] || null) : null,
       companyNames: idsInBatch.map((id: string) => companies[id]?.name).filter(Boolean),
       vouchers: batchVouchers.map((v: any) => mapRow<Voucher>(v)),
@@ -197,11 +206,10 @@ async function fetchBatches(): Promise<BatchWithRelations[]> {
 
 async function fetchDeposits(): Promise<DepositWithRelations[]> {
   const aid = accountId();
-  const [deposits, vouchers, companies, names, banks] = await Promise.all([
+  const [deposits, vouchers, companies, banks] = await Promise.all([
     fetchAll(() => supabase.from("deposits").select("*").eq("account_id", aid).order("date_deposited", { ascending: false }).order("id")),
     fetchAll(() => supabase.from("vouchers").select("*").eq("account_id", aid).not("deposit_id", "is", null).order("id")),
     lookup<VoucherCompany>("voucher_companies"),
-    lookup<Name>("names", "id, name"),
     lookup<Bank>("banks"),
   ]);
 
@@ -210,7 +218,7 @@ async function fetchDeposits(): Promise<DepositWithRelations[]> {
     ...mapRow<Deposit>(deposit),
     bank: banks[deposit.bank_id],
     voucherCompany: deposit.voucher_company_id ? (companies[deposit.voucher_company_id] || null) : null,
-    recipient: deposit.recipient_name_id ? (names[deposit.recipient_name_id] || null) : null,
+    recipient: deposit.agent_id ? (companies[deposit.agent_id] || null) : null,
     vouchers: (vouchersByDeposit[deposit.id] || []).map((v: any) => mapRow<Voucher>(v)),
   }) as DepositWithRelations);
 }
@@ -283,7 +291,7 @@ async function fetchDashboardStats(): Promise<DashboardStats> {
       return {
         ...mapRow<Batch>(b),
         voucherCompany: b.voucher_company_id && companyMap[b.voucher_company_id] ? mapRow<VoucherCompany>(companyMap[b.voucher_company_id]) : null,
-        recipient: b.recipient_name_id && nameMap[b.recipient_name_id] ? { id: b.recipient_name_id, name: nameMap[b.recipient_name_id].name } as Name : null,
+        recipient: b.agent_id && companyMap[b.agent_id] ? mapRow<VoucherCompany>(companyMap[b.agent_id]) : null,
         companyNames: idsInBatch.map((id: string) => companyMap[id]?.name).filter(Boolean),
         vouchers: batchVouchers.map((v: any) => mapRow<Voucher>(v)),
       } as BatchWithRelations;
@@ -310,45 +318,31 @@ async function fetchNextBatchReference(): Promise<{ reference: string }> {
   return { reference: `B-${last + 1}` };
 }
 
-async function fetchGroupedVouchers(groupKey: "company" | "recipient", status: string): Promise<any[]> {
+async function fetchGroupedVouchers(groupKey: "company" | "agent", status: string): Promise<any[]> {
   const aid = accountId();
-  const [vouchers, batches] = await Promise.all([
+  const [vouchers, agentOf] = await Promise.all([
     fetchAll(() => {
       let q = supabase.from("vouchers").select("*").eq("account_id", aid).eq("status", status);
       if (status === "unposted") q = q.is("batch_id", null);
       return q.order("id");
     }),
-    fetchAccountRows("batches", "id, recipient_name_id"),
+    agentBatches(),
   ]);
 
-  if (groupKey === "company") {
-    const companyMap = await lookup<VoucherCompany>("voucher_companies");
-    const grouped = new Map<string, { company: VoucherCompany; voucherCount: number; totalQuantity: number; totalAmount: number }>();
-    for (const v of vouchers) {
-      const id = v.voucher_company_id;
-      if (!id) continue;
-      const bucket = grouped.get(id) || { company: companyMap[id], voucherCount: 0, totalQuantity: 0, totalAmount: 0 };
-      bucket.voucherCount += 1;
-      bucket.totalQuantity += v.quantity || 0;
-      bucket.totalAmount += Number(v.amount) * (v.quantity || 0);
-      grouped.set(id, bucket);
-    }
-    return [...grouped.values()];
-  } else {
-    const batchMap = Object.fromEntries(batches.map((b: any) => [b.id, b.recipient_name_id]));
-    const nameMap = await lookup<Name>("names");
-    const grouped = new Map<string, { recipient: Name; voucherCount: number; totalQuantity: number; totalAmount: number }>();
-    for (const v of vouchers) {
-      const recipientId = batchMap[v.batch_id];
-      if (!recipientId) continue;
-      const bucket = grouped.get(recipientId) || { recipient: nameMap[recipientId], voucherCount: 0, totalQuantity: 0, totalAmount: 0 };
-      bucket.voucherCount += 1;
-      bucket.totalQuantity += v.quantity || 0;
-      bucket.totalAmount += Number(v.amount) * (v.quantity || 0);
-      grouped.set(recipientId, bucket);
-    }
-    return [...grouped.values()];
+  const companyMap = await lookup<VoucherCompany>("voucher_companies");
+  const grouped = new Map<string, { company: VoucherCompany; voucherCount: number; totalQuantity: number; totalAmount: number }>();
+  for (const v of vouchers) {
+    const agent = agentOf.get(v.batch_id);
+    // Vouchers an agent holds are listed under the agent only.
+    const id = groupKey === "agent" ? agent : agent ? null : v.voucher_company_id;
+    if (!id) continue;
+    const bucket = grouped.get(id) || { company: companyMap[id], voucherCount: 0, totalQuantity: 0, totalAmount: 0 };
+    bucket.voucherCount += 1;
+    bucket.totalQuantity += v.quantity || 0;
+    bucket.totalAmount += Number(v.amount) * (v.quantity || 0);
+    grouped.set(id, bucket);
   }
+  return [...grouped.values()];
 }
 
 // Team invitations still open or recently used (the token hash is not readable).
@@ -402,7 +396,7 @@ async function handleGet(path: string): Promise<Response> {
   if (cleanPath === "/api/batches/next-reference") return jsonResponse(await fetchNextBatchReference());
   if (cleanPath === "/api/vouchers/unposted-by-company") return jsonResponse(await fetchGroupedVouchers("company", "unposted"));
   if (cleanPath === "/api/vouchers/posted-by-company") return jsonResponse(await fetchGroupedVouchers("company", "posted"));
-  if (cleanPath === "/api/vouchers/posted-by-recipient") return jsonResponse(await fetchGroupedVouchers("recipient", "posted"));
+  if (cleanPath === "/api/vouchers/posted-by-agent") return jsonResponse(await fetchGroupedVouchers("agent", "posted"));
   if (cleanPath === "/api/vouchers") return jsonResponse(await fetchVouchers(params));
   if (cleanPath === "/api/batches") return jsonResponse(await fetchBatches());
   if (cleanPath === "/api/deposits") return jsonResponse(await fetchDeposits());
@@ -412,7 +406,9 @@ async function handleGet(path: string): Promise<Response> {
   if (cleanPath === "/api/export") return jsonResponse(await fetchExport());
 
   const collections: Record<string, () => Promise<any[]>> = {
+    companies: fetchCompanies,
     "voucher-companies": fetchVoucherCompanies,
+    agents: fetchAgents,
     names: fetchNames,
     references: fetchReferences,
     banks: fetchBanks,
@@ -527,14 +523,24 @@ async function handlePost(path: string, body: any): Promise<Response> {
   // --- Deposits ---
   if (cleanPath === "/api/deposits") {
     // quantities: { voucherId: how many of that line to bank } for partly banked lines.
-    const { voucherIds = [], quantities = {}, ...depositData } = data;
+    // adjustmentLines: vouchers found extra or missing; directLines: paid straight in, never posted.
+    const { voucherIds = [], quantities = {}, adjustmentLines = [], directLines = [], ...depositData } = data;
     const id = await rpc<string>("create_deposit", {
       p_account_id: aid,
       p_deposit: snakeCase(depositData),
       p_voucher_ids: voucherIds,
       p_quantities: quantities,
+      p_adjustment_lines: adjustmentLines.map(snakeCase),
+      p_direct_lines: directLines.map(snakeCase),
     });
     return jsonResponse({ id }, 201);
+  }
+
+  // --- Add extra or missing vouchers to a deposit ---
+  const depositAdjustmentsMatch = cleanPath.match(/^\/api\/deposits\/([^/]+)\/adjustments$/);
+  if (depositAdjustmentsMatch) {
+    await rpc("add_deposit_adjustments", { p_deposit_id: depositAdjustmentsMatch[1], p_lines: (data.lines || []).map(snakeCase) });
+    return jsonResponse({ ok: true });
   }
 
   // --- Add vouchers to deposit ---

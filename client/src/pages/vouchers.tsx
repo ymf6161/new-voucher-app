@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useUrlActions } from "@/lib/app-actions";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Receipt, Grid3x3 as Grid3X3, LayoutList, Download, FileUp, Eye } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -32,12 +33,24 @@ import { VoucherImportDialog } from "@/components/voucher-import-dialog";
 import { BulkEditVouchersDialog } from "@/components/bulk-edit-vouchers-dialog";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { entryLabel, isVoucherFullyEditable } from "@/lib/voucher-rules";
 import { downloadCSV, formatVouchersForExport } from "@/lib/csv-export";
 import { useToast } from "@/hooks/use-toast";
 import type { Voucher, VoucherWithRelations, VoucherCompany, Name, Reference } from "@shared/schema";
 
 function voucherTotal(voucher: Voucher): number {
   return (parseFloat(voucher.amount) || 0) * (voucher.quantity || 0);
+}
+
+/** The status, plus how the line came about if it was recorded while banking. */
+function VoucherStatusCell({ voucher }: { voucher: Voucher }) {
+  const entry = entryLabel(voucher);
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <StatusBadge status={voucher.status} />
+      {entry && <Badge variant="outline" className={entry === "Missing" ? "border-destructive/40 text-destructive" : ""} data-testid={`badge-entry-${voucher.id}`}>{entry}</Badge>}
+    </span>
+  );
 }
 
 export default function Vouchers() {
@@ -176,20 +189,21 @@ export default function Vouchers() {
       key: "quantity",
       header: "Qty",
       value: (voucher) => voucher.quantity,
+      render: (voucher) => <span className={voucher.quantity < 0 ? "text-destructive" : ""}>{voucher.quantity}</span>,
       className: "text-center",
     },
     {
       key: "total",
       header: "Total",
       value: (voucher) => voucherTotal(voucher),
-      render: (voucher) => formatCurrency(voucherTotal(voucher)),
+      render: (voucher) => <span className={voucher.quantity < 0 ? "text-destructive" : ""}>{formatCurrency(voucherTotal(voucher))}</span>,
       className: "text-right font-medium",
     },
     {
       key: "status",
       header: "Status",
       value: (voucher) => voucher.status,
-      render: (voucher) => <StatusBadge status={voucher.status} />,
+      render: (voucher) => <VoucherStatusCell voucher={voucher} />,
     },
     {
       key: "notes",
@@ -205,6 +219,7 @@ export default function Vouchers() {
 
   const filters: FilterDef<VoucherWithRelations>[] = [
     { key: "status", label: "Status", type: "select", value: (v) => v.status },
+    { key: "entry", label: "Recorded as", type: "select", value: (v) => entryLabel(v) || "Received" },
     { key: "company", label: "Company", type: "select", value: (v) => v.voucherCompany?.name },
     { key: "type", label: "Type", type: "select", value: (v) => v.type },
     { key: "from", label: "Received From", type: "select", value: (v) => v.receivedFrom?.name },
@@ -226,7 +241,7 @@ export default function Vouchers() {
 
   const deletableSelectedIds = selectedIds.filter(id => {
     const voucher = vouchers.find(v => v.id === id);
-    return voucher && voucher.status !== "deposited" && voucher.status !== "posted";
+    return voucher && isVoucherFullyEditable(voucher);
   });
 
   if (!isLoading && vouchers.length === 0 && !isAddDialogOpen) {
@@ -488,7 +503,7 @@ export default function Vouchers() {
                   variant="ghost"
                   size="icon"
                   onClick={() => setDeleteVoucher(voucher)}
-                  disabled={voucher.status === "deposited" || voucher.status === "posted"}
+                  disabled={!isVoucherFullyEditable(voucher)}
                   data-testid={`button-delete-${voucher.id}`}
                 >
                   <Trash2 className="h-4 w-4 text-destructive" />
@@ -537,7 +552,7 @@ export default function Vouchers() {
           {viewVoucher && (
             <div className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
               <div><p className="text-muted-foreground">Date received</p><p>{formatDate(viewVoucher.dateReceived)}</p></div>
-              <div><p className="text-muted-foreground">Status</p><StatusBadge status={viewVoucher.status} /></div>
+              <div><p className="text-muted-foreground">Status</p><VoucherStatusCell voucher={viewVoucher} /></div>
               <div><p className="text-muted-foreground">Received from</p><p>{viewVoucher.receivedFrom?.name || "-"}</p></div>
               <div><p className="text-muted-foreground">Reference</p><p>{viewVoucher.reference?.reference || "-"}</p></div>
               <div><p className="text-muted-foreground">Voucher company</p><p>{viewVoucher.voucherCompany?.name || "-"}</p></div>
@@ -619,7 +634,7 @@ export default function Vouchers() {
               Are you sure you want to delete {deletableSelectedIds.length} voucher(s)? This action cannot be undone.
               {selectedIds.length !== deletableSelectedIds.length && (
                 <span className="block mt-2 text-muted-foreground">
-                  Note: {selectedIds.length - deletableSelectedIds.length} voucher(s) cannot be deleted because they are posted or deposited.
+                  Note: {selectedIds.length - deletableSelectedIds.length} voucher(s) cannot be deleted because they are posted, banked or were recorded when banking.
                 </span>
               )}
             </AlertDialogDescription>

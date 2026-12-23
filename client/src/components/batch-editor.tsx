@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Building2, ChevronDown, ChevronRight, User } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, Handshake } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -20,7 +20,7 @@ import { formatCurrency, formatDate } from "@/lib/format";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import type { Bank, BatchWithRelations, Name, VoucherCompany, VoucherWithRelations } from "@shared/schema";
+import type { Bank, BatchWithRelations, VoucherCompany, VoucherWithRelations } from "@shared/schema";
 
 interface CompanyWithUnposted {
   company: VoucherCompany;
@@ -29,7 +29,7 @@ interface CompanyWithUnposted {
   totalAmount: number;
 }
 
-type RecipientKind = "company" | "person";
+type RecipientKind = "company" | "agent";
 type Step = "recipient" | "select" | "confirm";
 type GroupKey = "type" | "amount" | "reference" | "receivedFrom";
 
@@ -140,7 +140,7 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
     enabled: open,
     staleTime: 0,
   });
-  const { data: names = [] } = useQuery<Name[]>({ queryKey: ["/api/names"], enabled: open });
+  const { data: agents = [] } = useQuery<VoucherCompany[]>({ queryKey: ["/api/agents"], enabled: open });
   const { data: banks = [] } = useQuery<Bank[]>({ queryKey: ["/api/banks"], enabled: open });
   const { data: nextReference } = useQuery<{ reference: string }>({
     queryKey: ["/api/batches/next-reference", open],
@@ -186,9 +186,9 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
   useEffect(() => {
     if (!open || !batch || initializedFor === batch.id || !batchVouchersFetched) return;
     const ids = Array.from(new Set(batchVouchers.map((v) => v.voucherCompanyId)));
-    if (batch.recipientNameId) {
-      setKind("person");
-      setRecipientId(batch.recipientNameId);
+    if (batch.agentId) {
+      setKind("agent");
+      setRecipientId(batch.agentId);
       setRecipientLabel(batch.recipient?.name || "");
     } else {
       setKind("company");
@@ -235,23 +235,24 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
     onClose();
   };
 
-  const createNameMutation = useMutation({
-    mutationFn: async (name: string) => (await apiRequest("POST", "/api/names", { name })).json() as Promise<Name>,
-    onSuccess: (name) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/names"] });
-      setRecipientId(name.id);
-      setRecipientLabel(name.name);
+  const createAgentMutation = useMutation({
+    mutationFn: async (name: string) => (await apiRequest("POST", "/api/voucher-companies", { name, kind: "agent" })).json() as Promise<VoucherCompany>,
+    onSuccess: (agent) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/companies"] });
+      setRecipientId(agent.id);
+      setRecipientLabel(agent.name);
     },
-    onError: (error: any) => toast({ title: "Could not add name", description: error?.message, variant: "destructive" }),
+    onError: (error: any) => toast({ title: "Could not add agent", description: error?.message, variant: "destructive" }),
   });
 
   const saveMutation = useMutation({
     mutationFn: async () => {
       const voucherCompanyId = kind === "company" || companyIds.length === 1 ? companyIds[0] : null;
-      const recipientNameId = kind === "person" ? recipientId : null;
+      const agentId = kind === "agent" ? recipientId : null;
       const payload = {
         voucherCompanyId,
-        recipientNameId,
+        agentId,
         reference: reference.trim(),
         batchDate,
         amountSent: selectedTotal.toFixed(2),
@@ -278,7 +279,7 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
 
   const recipientReady = kind === "company" ? companyIds.length === 1 : !!recipientId && companyIds.length > 0;
   const recipientName =
-    kind === "person"
+    kind === "agent"
       ? recipientLabel
       : companiesWithUnposted.find((c) => c.company.id === companyIds[0])?.company.name ||
         batch?.voucherCompany?.name ||
@@ -301,7 +302,7 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
             <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Send to">
               {([
                 { value: "company", icon: Building2, title: "A voucher company", text: "Post one company's vouchers to that company." },
-                { value: "person", icon: User, title: "A person", text: "Someone takes vouchers from one or more companies (e.g. for cash)." },
+                { value: "agent", icon: Handshake, title: "An agent", text: "A company that takes your vouchers, pays you (usually less a fee) and claims from the voucher companies itself." },
               ] as const).map(({ value, icon: Icon, title, text }) => (
                 <button
                   key={value}
@@ -324,20 +325,20 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
               ))}
             </div>
 
-            {kind === "person" && (
+            {kind === "agent" && (
               <div className="space-y-1">
-                <Label>Recipient</Label>
+                <Label>Agent</Label>
                 <AutoCompleteDropdown
                   value={recipientId}
                   displayValue={recipientLabel}
-                  options={names.map((n) => ({ id: n.id, label: n.name }))}
-                  placeholder="Type a name, or add a new one..."
+                  options={agents.map((a) => ({ id: a.id, label: a.name }))}
+                  placeholder="Type the agent's name, or add a new one..."
                   onValueChange={(label, id) => {
                     setRecipientLabel(label);
                     setRecipientId(id);
                   }}
                   onCreateNew={async (name) => {
-                    await createNameMutation.mutateAsync(name);
+                    await createAgentMutation.mutateAsync(name);
                   }}
                 />
               </div>
@@ -379,7 +380,7 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
                         )}
                         data-testid={`card-company-${company.id}`}
                       >
-                        {kind === "person" && <Checkbox checked={checked} tabIndex={-1} aria-hidden />}
+                        {kind === "agent" && <Checkbox checked={checked} tabIndex={-1} aria-hidden />}
                         <div className="flex-1">
                           <div className="font-medium">{company.name}</div>
                           <div className="text-xs text-muted-foreground">Qty {totalQuantity ?? voucherCount}</div>

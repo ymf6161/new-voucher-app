@@ -17,7 +17,7 @@ const statusConfig: Record<string, { label: string; className: string }> = {
     className: "status-posted",
   },
   deposited: {
-    label: "Deposited",
+    label: "Banked",
     className: "status-deposited",
   },
   cancelled: {

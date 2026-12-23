@@ -33,7 +33,8 @@ import { Calendar as CalendarIcon } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { isVoucherFullyEditable } from "@/lib/voucher-rules";
+import { formatCurrency } from "@/lib/format";
+import { entryLabel, isVoucherFullyEditable } from "@/lib/voucher-rules";
 import { useToast } from "@/hooks/use-toast";
 import { AutoCompleteDropdown } from "@/components/auto-complete-dropdown";
 import type { VoucherWithRelations, VoucherCompany, Name, Reference } from "@shared/schema";
@@ -51,6 +52,9 @@ const voucherFormSchema = z.object({
   notes: z.string().optional(),
   status: z.enum(["unposted", "posted", "deposited", "cancelled", "completed"]).optional(),
 });
+
+/** Locked vouchers can be "missing" lines with a minus quantity, which isn't editable here. */
+const lockedVoucherFormSchema = voucherFormSchema.extend({ quantity: z.coerce.number() });
 
 type VoucherFormValues = z.output<typeof voucherFormSchema>;
 /** What the fields hold while typing: amount and quantity may still be text. */
@@ -94,7 +98,7 @@ export function VoucherForm({
   const inputRefs = useRef<Map<string, HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement>>(new Map());
 
   const form = useForm<VoucherFormInput, unknown, VoucherFormValues>({
-    resolver: zodResolver(voucherFormSchema),
+    resolver: zodResolver(isLocked ? lockedVoucherFormSchema : voucherFormSchema),
     defaultValues: {
       dateReceived: voucher ? new Date(voucher.dateReceived) : new Date(),
       receivedFromId: voucher?.receivedFromId || undefined,
@@ -400,7 +404,10 @@ export function VoucherForm({
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         {isLocked && (
           <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300" data-testid="text-voucher-locked">
-            This voucher is {voucher?.status === "deposited" ? "banked" : "posted"}. Only Received from, Reference and Notes can be changed.
+            {voucher && entryLabel(voucher)
+              ? `This line was recorded when banking (${entryLabel(voucher).toLowerCase()}).`
+              : `This voucher is ${voucher?.status === "deposited" ? "banked" : "posted"}.`}{" "}
+            Only Received from, Reference and Notes can be changed.
           </p>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -688,7 +695,7 @@ export function VoucherForm({
             <div className="w-full p-3 bg-muted rounded-md">
               <div className="text-sm text-muted-foreground">Total</div>
               <div className="text-lg font-semibold" data-testid="text-total">
-                £{total.toFixed(2)}
+                {formatCurrency(total)}
               </div>
             </div>
           </div>
