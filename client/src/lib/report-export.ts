@@ -2,7 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import writeXlsxFile from "write-excel-file/browser";
 import type { CellObject, Row } from "write-excel-file/browser";
-import { toDataUrl } from "./pdf-generator";
+import { drawLogo } from "./pdf-generator";
 import { formatCurrency } from "./format";
 import { csvCell } from "./csv-export";
 import type { ReportTable } from "./report-data";
@@ -72,12 +72,7 @@ export async function exportReportPDF(table: ReportTable, settings?: CompanySett
   const pageWidth = doc.internal.pageSize.getWidth();
   let y = 14;
 
-  if (settings?.logoUrl) {
-    const logo = await toDataUrl(settings.logoUrl);
-    if (logo) {
-      doc.addImage(logo, "PNG", 14, 8, 24, 12);
-    }
-  }
+  await drawLogo(doc, settings?.logoUrl, { x: 14, y: 8, width: 60, height: 12, align: "left" });
   if (settings?.businessName) {
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");

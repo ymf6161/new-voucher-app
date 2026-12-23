@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Form,
@@ -632,12 +633,11 @@ export function VoucherForm({
               <FormItem>
                 <FormLabel>Amount *</FormLabel>
                 <FormControl>
-                  <Input
-                    type="number"
-                    step="0.01"
+                  <MoneyInput
                     placeholder="0.00"
                     {...field}
-                    value={(field.value ?? "") as string | number}
+                    value={String(field.value ?? "")}
+                    onValueChange={field.onChange}
                     data-testid="input-amount"
                     ref={(el) => setInputRef("amount", el)}
                     onKeyDown={(event) => {

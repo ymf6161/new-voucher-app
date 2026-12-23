@@ -10,6 +10,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Search, ChevronUp, ChevronDown, ChevronsUpDown, Filter, X } from "lucide-react";
@@ -560,21 +561,19 @@ function RangeInputs({
     <div className="space-y-2">
       <label className="block space-y-1 text-sm">
         <span className="text-muted-foreground">From</span>
-        <Input
-          type={type}
-          step={type === "number" ? "0.01" : undefined}
-          value={from}
-          onChange={(e) => onChange({ from: e.target.value || undefined, to: to || undefined })}
-        />
+        {type === "date" ? (
+          <Input type="date" value={from} onChange={(e) => onChange({ from: e.target.value || undefined, to: to || undefined })} />
+        ) : (
+          <MoneyInput value={from} onValueChange={(value) => onChange({ from: value || undefined, to: to || undefined })} />
+        )}
       </label>
       <label className="block space-y-1 text-sm">
         <span className="text-muted-foreground">To</span>
-        <Input
-          type={type}
-          step={type === "number" ? "0.01" : undefined}
-          value={to}
-          onChange={(e) => onChange({ from: from || undefined, to: e.target.value || undefined })}
-        />
+        {type === "date" ? (
+          <Input type="date" value={to} onChange={(e) => onChange({ from: from || undefined, to: e.target.value || undefined })} />
+        ) : (
+          <MoneyInput value={to} onValueChange={(value) => onChange({ from: from || undefined, to: value || undefined })} />
+        )}
       </label>
       {(from || to) && (
         <Button variant="ghost" size="sm" className="w-full" onClick={() => onChange(undefined)}>

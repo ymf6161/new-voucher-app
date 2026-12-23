@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Plus, Trash2, Save, X, Check, Calendar as CalendarIcon, GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -570,10 +571,6 @@ export function BatchVoucherEntry({
 
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={addRow}>
-            <Plus className="h-4 w-4 mr-1" />
-            Add Row
-          </Button>
           {selectedRows.size > 0 && (
             <Button
               variant="ghost"
@@ -834,19 +831,11 @@ export function BatchVoucherEntry({
                     onMouseLeave={() => setHoveredCell(null)}
                     onMouseOver={() => handleDragOver(index)}
                   >
-                    <Input
+                    <MoneyInput
                       className="h-10 border-0 rounded-none shadow-none focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:ring-offset-0 bg-transparent text-right"
-                      type="number"
-                      step="0.01"
-                      min="0"
                       placeholder="0.00"
                       value={row.amount}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        if (value === "" || parseFloat(value) >= 0) {
-                          updateRow(row.id, "amount", value);
-                        }
-                      }}
+                      onValueChange={(value) => updateRow(row.id, "amount", value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
                           e.preventDefault();
@@ -951,6 +940,14 @@ export function BatchVoucherEntry({
               ))}
             </tbody>
             <tfoot className="border-t-2 bg-muted/30">
+              <tr className="border-b bg-background">
+                <td colSpan={11} className="p-0">
+                  <Button variant="ghost" size="sm" className="w-full justify-start rounded-none" onClick={addRow} data-testid="button-add-row">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Row
+                  </Button>
+                </td>
+              </tr>
               <tr>
                 <td colSpan={8} className="px-3 py-3 text-right font-semibold text-sm">
                   Grand Total:
