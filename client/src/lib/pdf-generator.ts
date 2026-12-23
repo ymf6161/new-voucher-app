@@ -57,38 +57,45 @@ function splitAddressLines(value?: string | null): string[] {
     .filter(Boolean);
 }
 
-export async function toDataUrl(url: string): Promise<string | null> {
-  try {
-    const response = await fetch(url);
-    if (!response.ok) return null;
-    const blob = await response.blob();
+/**
+ * Draws the business logo inside the given box (in mm), keeping its shape.
+ * Returns false when there is no logo or it cannot be read.
+ *
+ * The saved logo (a data: URL) is loaded as an image, not fetched: the site's
+ * security policy (client/public/_headers) allows images from data: URLs but
+ * blocks fetching them.
+ */
+export async function drawLogo(
+  doc: jsPDF,
+  logoUrl: string | null | undefined,
+  box: { x: number; y: number; width: number; height: number; align: "left" | "center" },
+): Promise<boolean> {
+  if (!logoUrl) return false;
+  const image = await new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = logoUrl;
+  });
+  if (!image?.naturalWidth || !image.naturalHeight) return false;
 
-    // Convert any supported image format into PNG to keep jsPDF addImage stable.
-    const objectUrl = URL.createObjectURL(blob);
-    try {
-      const img = await new Promise<HTMLImageElement | null>((resolve) => {
-        const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => resolve(null);
-        image.src = objectUrl;
-      });
+  // Redraw as a PNG of sensible size: jsPDF can't read every format, and a
+  // large photo would make every PDF huge.
+  const pixelScale = Math.min(1, 800 / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * pixelScale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * pixelScale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-      if (!img) return null;
-
-      const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth || img.width;
-      canvas.height = img.naturalHeight || img.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-
-      ctx.drawImage(img, 0, 0);
-      return canvas.toDataURL("image/png");
-    } finally {
-      URL.revokeObjectURL(objectUrl);
-    }
-  } catch {
-    return null;
-  }
+  const scale = Math.min(box.width / canvas.width, box.height / canvas.height);
+  const width = canvas.width * scale;
+  const height = canvas.height * scale;
+  const x = box.align === "center" ? box.x + (box.width - width) / 2 : box.x;
+  doc.addImage(canvas.toDataURL("image/png"), "PNG", x, box.y + (box.height - height) / 2, width, height, undefined, "FAST");
+  return true;
 }
 
 async function generateRemittancePDF(data: RemittanceData): Promise<jsPDF> {
@@ -114,18 +121,15 @@ async function generateRemittancePDF(data: RemittanceData): Promise<jsPDF> {
   const windowHeight = 32;
 
   // Sender header
-  const logoWidth = 24;
+  const logoWidth = 60;
   const logoHeight = 12;
   const headerCenterX = pageWidth / 2;
-  const logoY = 10;
+  const logoY = 6;
   let headerStartY = 15;
 
-  if (settings?.logoUrl) {
-    const logoDataUrl = await toDataUrl(settings.logoUrl);
-    if (logoDataUrl) {
-      doc.addImage(logoDataUrl, "PNG", headerCenterX - logoWidth / 2, logoY, logoWidth, logoHeight);
-      headerStartY = logoY + logoHeight + 4;
-    }
+  const logoBox = { x: headerCenterX - logoWidth / 2, y: logoY, width: logoWidth, height: logoHeight, align: "center" as const };
+  if (await drawLogo(doc, settings?.logoUrl, logoBox)) {
+    headerStartY = logoY + logoHeight + 6;
   }
 
   yPos = headerStartY;

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BankSelect } from "@/components/bank-select";
+import { MoneyInput } from "@/components/money-input";
 import { Textarea } from "@/components/ui/textarea";
 import { DataTable, type Column, type FilterDef } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
@@ -49,8 +50,8 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   /** How many of a multi-voucher line to bank; lines not listed are banked in full. */
   const [bankQty, setBankQty] = useState<Record<string, number>>({});
-  const [bankedAmount, setBankedAmount] = useState("");
-  const [amountEdited, setAmountEdited] = useState(false);
+  /** The amount typed in, or null while it simply follows the vouchers chosen. */
+  const [typedAmount, setTypedAmount] = useState<string | null>(null);
   const [adjustmentReason, setAdjustmentReason] = useState("");
 
   const reset = () => {
@@ -61,8 +62,7 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
     setNotes("");
     setSelectedIds([]);
     setBankQty({});
-    setBankedAmount("");
-    setAmountEdited(false);
+    setTypedAmount(null);
     setAdjustmentReason("");
   };
   const close = () => {
@@ -98,13 +98,11 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
   const selected = vouchers.filter((v) => selectedIds.includes(v.id));
   const selectedQty = selected.reduce((sum, v) => sum + qtyFor(v), 0);
   const selectedPence = selected.reduce((sum, v) => sum + pence(v.amount) * qtyFor(v), 0);
+  // Worked out here rather than in an effect, so the total and the difference
+  // always change together and the adjustment box never flickers.
+  const bankedAmount = typedAmount ?? (selectedPence ? (selectedPence / 100).toFixed(2) : "");
   const bankedPence = bankedAmount === "" || isNaN(parseFloat(bankedAmount)) ? null : pence(bankedAmount);
   const differencePence = bankedPence === null ? 0 : bankedPence - selectedPence;
-
-  // The banked amount follows the vouchers chosen until it is typed over.
-  useEffect(() => {
-    if (!amountEdited) setBankedAmount(selectedPence ? (selectedPence / 100).toFixed(2) : "");
-  }, [selectedPence, amountEdited]);
 
   useEffect(() => {
     if (open && !bankId) {
@@ -278,15 +276,8 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
           <Input id="date-banked" type="date" value={dateBanked} max={today()} onChange={(e) => setDateBanked(e.target.value)} data-testid="input-date-banked" />
         </div>
         <div className="space-y-1">
-          <Label>Bank account *</Label>
-          <Select value={bankId} onValueChange={setBankId}>
-            <SelectTrigger data-testid="select-bank"><SelectValue placeholder="Select bank" /></SelectTrigger>
-            <SelectContent>
-              {banks.filter((b) => !b.isArchived).map((bank) => (
-                <SelectItem key={bank.id} value={bank.id}>{bank.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label htmlFor="deposit-bank">Bank account *</Label>
+          <BankSelect id="deposit-bank" value={bankId} onValueChange={setBankId} />
         </div>
         <div className="space-y-1">
           <Label htmlFor="deposit-reference">Reference</Label>
@@ -327,20 +318,14 @@ export function RecordDepositDialog({ open, onClose }: { open: boolean; onClose:
         </div>
         <div className="space-y-1">
           <Label htmlFor="banked-amount">Amount banked *</Label>
-          <Input
+          <MoneyInput
             id="banked-amount"
-            type="number"
-            step="0.01"
-            min="0"
             value={bankedAmount}
-            onChange={(e) => {
-              setAmountEdited(true);
-              setBankedAmount(e.target.value);
-            }}
+            onValueChange={setTypedAmount}
             data-testid="input-banked-amount"
           />
-          {amountEdited && differencePence !== 0 && (
-            <button type="button" className="text-xs text-primary underline" onClick={() => setAmountEdited(false)}>
+          {typedAmount !== null && differencePence !== 0 && (
+            <button type="button" className="text-xs text-primary underline" onClick={() => setTypedAmount(null)}>
               Use voucher total
             </button>
           )}

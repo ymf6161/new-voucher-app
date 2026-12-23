@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BankSelect } from "@/components/bank-select";
 import { EmptyState } from "@/components/empty-state";
 import { AutoCompleteDropdown } from "@/components/auto-complete-dropdown";
 import { formatCurrency, formatDate } from "@/lib/format";
@@ -422,12 +422,7 @@ export function BatchEditor({ open, batch, onClose }: BatchEditorProps) {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="batch-bank">Remit to bank account</Label>
-                <Select value={bankId} onValueChange={setBankId}>
-                  <SelectTrigger id="batch-bank"><SelectValue placeholder="Select bank..." /></SelectTrigger>
-                  <SelectContent>
-                    {activeBanks.map((bank) => <SelectItem key={bank.id} value={bank.id}>{bank.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <BankSelect id="batch-bank" value={bankId} onValueChange={setBankId} />
               </div>
             </div>
 

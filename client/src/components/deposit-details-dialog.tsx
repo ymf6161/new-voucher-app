@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -69,7 +70,7 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
 
   useEffect(() => {
     if (deposit) {
-      setEditedAmount(deposit.amountBanked);
+      setEditedAmount(String(deposit.amountBanked));
       setEditedNotes(deposit.notes || "");
       // Start from the stored adjustment, so saving other changes keeps it.
       setAdjustmentAmount(deposit.adjustmentAmount ? String(deposit.adjustmentAmount) : "");
@@ -204,11 +205,9 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
               <div>
                 <Label className="text-muted-foreground text-xs">Banked Amount</Label>
                 {isEditing ? (
-                  <Input
-                    type="number"
-                    step="0.01"
+                  <MoneyInput
                     value={editedAmount}
-                    onChange={(e) => setEditedAmount(e.target.value)}
+                    onValueChange={setEditedAmount}
                     className="h-8"
                     data-testid="input-edit-banked-amount"
                   />
@@ -244,12 +243,11 @@ export function DepositDetailsDialog({ deposit, onClose }: DepositDetailsDialogP
                   <div>
                     <Label htmlFor="adjustmentAmount" className="text-sm">Adjustment Amount</Label>
                     <div className="flex items-center gap-2">
-                      <Input
+                      <MoneyInput
                         id="adjustmentAmount"
-                        type="number"
-                        step="0.01"
+                        allowNegative
                         value={adjustmentAmount}
-                        onChange={(e) => setAdjustmentAmount(e.target.value)}
+                        onValueChange={setAdjustmentAmount}
                         placeholder="-5.00 or 10.00"
                         className="flex-1"
                         data-testid="input-adjustment-amount"
